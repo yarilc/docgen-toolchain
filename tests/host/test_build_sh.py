@@ -98,6 +98,14 @@ class BuildScript(unittest.TestCase):
             self.assertEqual(oct(recipe_path.stat().st_mode & 0o777), "0o644")
         self.assertEqual(sorted(p.name for p in recipe_path.parent.iterdir()), [recipe_path.name])
 
+    def test_no_register_hint_leaves_the_registration_out(self):
+        result = self.run_build("--no-register-hint")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Built localhost/docgen:{VERSION} (image ID {IMAGE_ID}).", result.stdout)
+        for text in ("Recipe:", "--container-toolchain add", "Close the sessions"):
+            self.assertNotIn(text, result.stdout)
+        self.assertTrue((self.directory / f"home/.config/docgen-toolchain/docgen-{VERSION}.json").is_file())
+
     def test_xdg_config_home_and_recipe_dir(self):
         result = self.run_build(XDG_CONFIG_HOME=str(self.directory / "xdg"))
         self.assertEqual(result.returncode, 0, result.stderr)

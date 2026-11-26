@@ -2,12 +2,15 @@
 # Build the docgen image with the operator's local rootless Podman, then write
 # its sandbox toolchain recipe outside the kit (README.md, Operators: Linux).
 #
-# Usage: ./build.sh [--recipe-dir DIR] [--ca-bundle FILE]
+# Usage: ./build.sh [--recipe-dir DIR] [--ca-bundle FILE] [--no-register-hint]
 #
-#   --recipe-dir DIR   where to write docgen-<version>.json
-#                      (default: ${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain)
-#   --ca-bundle FILE   CA bundle that verifies the build's downloads
-#                      (default: the system bundle)
+#   --recipe-dir DIR     where to write docgen-<version>.json
+#                        (default: ${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain)
+#   --ca-bundle FILE     CA bundle that verifies the build's downloads
+#                        (default: the system bundle)
+#   --no-register-hint   leave the recipe path and the registration command out
+#                        of the final message; build.ps1 uses it, and prints
+#                        them with Windows paths
 #
 # The build needs network access to snapshot.ubuntu.com, PyPI and Docker Hub.
 # The script never changes the sandbox toolchain library: it prints the command
@@ -20,16 +23,18 @@ WRAPPERS='sandbox-container, claude-container, codex-container, opencode-contain
 die() { printf 'build.sh: %s\n' "$*" >&2; exit 1; }
 
 usage() {
-    sed -n '2,15s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
+    sed -n '2,/^[^#]/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"
 }
 
 kit=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 recipe_dir=${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain
 ca_bundle=''
+register_hint=true
 while (($#)); do
     case "$1" in
         --recipe-dir) (($# >= 2)) || die '--recipe-dir needs a directory'; recipe_dir=$2; shift 2 ;;
         --ca-bundle) (($# >= 2)) || die '--ca-bundle needs a file'; ca_bundle=$2; shift 2 ;;
+        --no-register-hint) register_hint=false; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1 (see ./build.sh --help)" ;;
     esac
@@ -97,7 +102,9 @@ mv -f -- "$staged" "$recipe"
 trap - EXIT
 
 printf '\nBuilt %s (image ID %s).\n' "$image" "${image_id#sha256:}"
-printf 'Recipe: %s\n\n' "$recipe"
-printf 'Register the toolchain with any sandbox wrapper (%s), for example:\n\n' "$WRAPPERS"
-printf '  sandbox-container --container-toolchain add %q\n\n' "$recipe"
-printf 'Close the sessions that have a container engine before registering a new version.\n'
+if [[ "$register_hint" == true ]]; then
+    printf 'Recipe: %s\n\n' "$recipe"
+    printf 'Register the toolchain with any sandbox wrapper (%s), for example:\n\n' "$WRAPPERS"
+    printf '  sandbox-container --container-toolchain add %q\n\n' "$recipe"
+    printf 'Close the sessions that have a container engine before registering a new version.\n'
+fi

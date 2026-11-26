@@ -4,25 +4,24 @@ Builds the docgen image in the Podman machine's rootless engine and writes its
 sandbox toolchain recipe outside the kit (README.md, Operators: Windows).
 
 .DESCRIPTION
-Runs podman.exe with the machine's rootless connection, so the image lands in
-the storage where the sandbox's toolchain command looks for local images.
-The certificates of the Windows trusted root stores verify the build's
-downloads: they are exported to a temporary PEM file, passed as the build-ca
-build secret, and deleted when the script ends. The script never changes the
-sandbox toolchain library: it prints the command that registers the recipe.
-
-.PARAMETER Connection
-The rootless Podman connection of the machine (default: podman-machine-default).
+Runs the kit's build.sh inside the Podman machine through podman machine ssh,
+as the machine's user. The build is the Linux one: the image lands in the
+rootless storage where the sandbox's toolchain command looks for local images,
+and the build's downloads trust the machine's CA bundle (on a network that
+re-signs TLS, import the Windows certificates once with
+podman machine set --import-native-ca). The machine reaches Windows files
+through its drive mounts (C:\ is /mnt/c), so the kit and the recipe directory
+must be on a drive letter. The script never changes the sandbox toolchain
+library: it prints the command that registers the recipe.
 
 .PARAMETER Machine
-The Podman machine that serves the connection (default: podman-machine-default).
+The Podman machine where the sandbox runs (default: podman-machine-default).
 
 .PARAMETER RecipeDir
 Where to write docgen-<version>.json (default: %LOCALAPPDATA%\docgen-toolchain).
 #>
 [CmdletBinding()]
 param(
-    [string]$Connection = 'podman-machine-default',
     [string]$Machine = 'podman-machine-default',
     [string]$RecipeDir = ''
 )
@@ -58,39 +57,35 @@ function Test-Inside([string]$Path, [string]$Directory) {
     return $false
 }
 
-function Export-TrustedRoot([string]$Path) {
-    # Writes the certificates of the machine's and the user's trusted root stores as PEM.
-    $builder = New-Object System.Text.StringBuilder
-    $count = 0
-    foreach ($location in @('LocalMachine', 'CurrentUser')) {
-        $store = New-Object System.Security.Cryptography.X509Certificates.X509Store('Root', $location)
-        try {
-            $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadOnly)
-        } catch {
-            continue
-        }
-        try {
-            foreach ($certificate in $store.Certificates) {
-                $base64 = [Convert]::ToBase64String($certificate.RawData)
-                [void]$builder.Append("-----BEGIN CERTIFICATE-----`n")
-                for ($offset = 0; $offset -lt $base64.Length; $offset += 64) {
-                    [void]$builder.Append($base64.Substring($offset, [Math]::Min(64, $base64.Length - $offset)) + "`n")
-                }
-                [void]$builder.Append("-----END CERTIFICATE-----`n")
-                $count++
-            }
-        } finally {
-            $store.Close()
-        }
+function ConvertTo-MachinePath([string]$Path) {
+    # Returns the path under which the Podman machine (WSL provider) sees a full
+    # Windows path: C:\Kits\docgen is /mnt/c/Kits/docgen. A path that is already
+    # absolute POSIX, as PowerShell 7 gives on Linux, is kept. Returns '' for
+    # any other path, such as \\server\share or \\?\C:\: the machine mounts drive
+    # letters only.
+    if ($Path -match '^([A-Za-z]):(?:[\\/](.*))?$') {
+        $result = '/mnt/' + $Matches[1].ToLowerInvariant()
+        if ($Matches[2]) { $result += '/' + ($Matches[2] -replace '\\', '/') }
+        return $result
     }
-    if ($count -eq 0) { Exit-Build 'no certificate found in the Windows trusted root stores' }
-    [IO.File]::WriteAllText($Path, $builder.ToString(), (New-Object System.Text.ASCIIEncoding))
+    if ($Path -match '^/(?!/)') { return $Path }
+    return ''
+}
+
+function ConvertTo-ShellWord([string]$Text) {
+    # Quotes text as one word for the POSIX shell of the machine's user.
+    return "'" + $Text.Replace("'", "'\''") + "'"
+}
+
+function Get-WriteTime([string]$Path) {
+    # The file's last write time, or $null when it does not exist.
+    if (Test-Path -LiteralPath $Path -PathType Leaf) { return (Get-Item -LiteralPath $Path).LastWriteTimeUtc }
+    return $null
 }
 
 $kit = Get-FullPath $PSScriptRoot
 $version = ([IO.File]::ReadAllText((Join-Path $kit 'VERSION'))).Trim()
 if ($version -notmatch '^[0-9A-Za-z][0-9A-Za-z._+-]*$') { Exit-Build ('VERSION holds an invalid version: ' + $version) }
-$image = 'localhost/docgen:' + $version
 
 # The recipe must stay outside the kit: the sandbox refuses a recipe inside a
 # session's writable mounts, and the kit must not become a workspace.
@@ -102,6 +97,18 @@ $RecipeDir = Get-FullPath $RecipeDir
 if (Test-Inside $RecipeDir $kit) {
     Exit-Build ('the recipe directory ' + $RecipeDir + ' is inside the kit; the sandbox refuses recipes inside a ' +
         "session's writable mounts, so choose a directory outside it (-RecipeDir)")
+}
+
+# build.sh runs in the machine, which reaches Windows files through drive letters only.
+$machineKit = ConvertTo-MachinePath $kit
+if (-not $machineKit) {
+    Exit-Build ('the kit ' + $kit + ' is not on a drive letter; the Podman machine reaches Windows files only ' +
+        'through drive letters, so copy the kit to a local drive')
+}
+$machineRecipeDir = ConvertTo-MachinePath $RecipeDir
+if (-not $machineRecipeDir) {
+    Exit-Build ('the recipe directory ' + $RecipeDir + ' is not on a drive letter; the Podman machine reaches ' +
+        'Windows files only through drive letters, so choose a directory on a local drive (-RecipeDir)')
 }
 
 # The image must land in the machine's rootless storage, where the sandbox runs.
@@ -124,59 +131,29 @@ if ($state -ne 'running') {
     Exit-Build ('the Podman machine ' + $Machine + ' is ' + $state + '; start it with Podman Desktop or ' +
         'podman machine start, then run build.ps1 again')
 }
-$listed = Invoke-Podman @('system', 'connection', 'list', '--format', 'json')
-$names = @()
-if ($LASTEXITCODE -eq 0) {
-    try {
-        $parsed = ($listed -join "`n") | ConvertFrom-Json
-        $names = @(foreach ($item in @($parsed)) { [string]$item.Name })
-    } catch {
-        $names = @()
-    }
-}
-if ($names -notcontains $Connection) {
-    Exit-Build ('the Podman connection ' + $Connection + ' does not exist; pass the rootless connection of ' +
-        'the machine with -Connection (podman system connection list)')
-}
-$rootless = Invoke-Podman @('--connection', $Connection, 'info', '--format', '{{.Host.Security.Rootless}}')
-if ($LASTEXITCODE -ne 0) { Exit-Build ('podman info failed for the connection ' + $Connection) }
-if ((($rootless -join '').Trim()) -ne 'true') {
-    Exit-Build ('the connection ' + $Connection + ' is rootful; the sandbox uses the machine''s rootless ' +
-        'engine, so pass its rootless connection with -Connection')
-}
 
-$pem = Join-Path ([IO.Path]::GetTempPath()) ('docgen-build-ca-' + [guid]::NewGuid().ToString('N') + '.pem')
-$staged = ''
-try {
-    Export-TrustedRoot $pem
-    Write-Output ('Building ' + $image + ' (this takes several minutes)')
-    & podman.exe --connection $Connection build --secret ('id=build-ca,src=' + $pem) `
-        --build-arg ('KIT_VERSION=' + $version) --tag $image --file (Join-Path $kit 'Containerfile') $kit
-    if ($LASTEXITCODE -ne 0) { Exit-Build ('the image build failed (exit code ' + $LASTEXITCODE + ')') }
-
-    $id = ((Invoke-Podman @('--connection', $Connection, 'image', 'inspect', '--format', '{{.Id}}', $image)) -join '').Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $id) { Exit-Build ('cannot inspect ' + $image + ' after the build') }
-
-    [void](New-Item -ItemType Directory -Force -Path $RecipeDir)
-    $recipe = Join-Path $RecipeDir ('docgen-' + $version + '.json')
-    $staged = Join-Path $RecipeDir ('.docgen-' + $version + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
-    $text = Invoke-Podman @('--connection', $Connection, 'run', '--rm', '--network=none', $image, 'docgen-recipe',
-        '--image-id', $id)
-    if ($LASTEXITCODE -ne 0) { Exit-Build ('cannot generate the recipe with ' + $image) }
-    [IO.File]::WriteAllText($staged, (($text -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
-    Move-Item -Force -LiteralPath $staged -Destination $recipe
-    $staged = ''
-} finally {
-    if (Test-Path -LiteralPath $pem) { Remove-Item -Force -LiteralPath $pem }
-    if ($staged -and (Test-Path -LiteralPath $staged)) { Remove-Item -Force -LiteralPath $staged }
+# build.sh checks the engine (rootless, not root), trusts the machine's CA
+# bundle, builds, and writes the recipe; this script prints the Windows path.
+$recipe = Join-Path $RecipeDir ('docgen-' + $version + '.json')
+$before = Get-WriteTime $recipe
+$command = 'bash ' + (ConvertTo-ShellWord ($machineKit + '/build.sh')) + ' --recipe-dir ' +
+    (ConvertTo-ShellWord $machineRecipeDir) + ' --no-register-hint'
+Write-Output ('Running build.sh in the Podman machine ' + $Machine)
+& podman.exe machine ssh $Machine $command
+$code = $LASTEXITCODE
+$after = Get-WriteTime $recipe
+if ($code -ne 0 -or $null -eq $after -or $after -eq $before) {
+    $reason = 'exit code ' + $code
+    if ($code -eq 0) { $reason += ', but ' + $recipe + ' was not written' }
+    Exit-Build ('the build in the Podman machine failed (' + $reason + '); the machine saw the kit as ' +
+        $machineKit + ' and the recipe directory as ' + $machineRecipeDir)
 }
 
 Write-Output ''
-Write-Output ('Built ' + $image + ' (image ID ' + ($id -replace '^sha256:', '') + ').')
 Write-Output ('Recipe: ' + $recipe)
 Write-Output ''
 Write-Output ('Register the toolchain from PowerShell with any sandbox wrapper (' + $Wrappers + '), for example:')
 Write-Output ''
-Write-Output ('  sandbox-container --container-toolchain add ''' + $recipe + '''')
+Write-Output ('  sandbox-container --container-toolchain add ''' + $recipe.Replace("'", "''") + '''')
 Write-Output ''
 Write-Output 'Close the sessions that have a container engine before registering a new version.'

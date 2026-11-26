@@ -109,21 +109,20 @@ Prerequisites:
 - a sandbox wrapper installed in that machine with `--container-setup`;
 - Windows PowerShell 5.1 or PowerShell 7, with a policy that allows local
   scripts, for example `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`;
+- the kit and the recipe directory on a local drive: the machine sees `C:\`
+  as `/mnt/c`, and does not see network drives or UNC paths;
 - the same network access and disk space as on Linux.
 
-On a network that re-signs TLS, two things need the corporate CA:
-- **Pulling the base image** happens in the machine. Let Podman import the
-  Windows certificates into the machine, once, with the machine stopped:
+On a network that re-signs TLS, the build trusts the machine's CA bundle,
+both to pull the base image and for the downloads inside the build. Let
+Podman import the Windows certificates into the machine, once, with the
+machine stopped:
 
-  ```powershell
-  podman machine stop
-  podman machine set --import-native-ca
-  podman machine start
-  ```
-
-- **The downloads inside the build** trust the Windows trusted root stores.
-  `build.ps1` exports them to a temporary file for the build and deletes it
-  afterwards.
+```powershell
+podman machine stop
+podman machine set --import-native-ca
+podman machine start
+```
 
 Clone the kit with LF line endings (the repository's `.gitattributes` keeps
 them LF even with `core.autocrlf=true`), into a folder outside every project.
@@ -135,10 +134,12 @@ cd C:\Kits\docgen-toolchain
 .\build.ps1
 ```
 
-`build.ps1` builds through `podman.exe` with the machine's rootless
-connection, `podman-machine-default`; choose others with `-Connection` and
-`-Machine`. It refuses a stopped machine, a missing connection and a rootful
-one, because the sandbox runs in the machine's rootless engine.
+`build.ps1` runs the kit's `build.sh` inside the machine with
+`podman machine ssh`, as the machine's user. The build is therefore the Linux
+one, in the machine's rootless engine where the sandbox runs, and `build.sh`
+refuses root and a rootful engine. The machine is `podman-machine-default`;
+choose another with `-Machine`. `build.ps1` refuses a stopped machine, and a
+kit or recipe directory that is not on a drive letter, before building.
 
 The build writes the recipe to `%LOCALAPPDATA%\docgen-toolchain\`, or to
 `-RecipeDir`, and prints the registration command with its Windows path:
@@ -199,25 +200,35 @@ ls -l smoke.pdf smoke-out.docx
 ### Windows Podman machine
 
 **Risk:**
-- the image built through `podman.exe` lands in storage that the sandbox does
-  not read: `add` then reports that the host engine has no local image with
-  that ID;
-- the build secret does not reach the machine: the build then fails with a
-  certificate error.
+- with a Podman version or machine setup other than the verified one (Podman
+  6.1.4), the shell of `podman machine ssh` runs outside the namespaces of
+  the sandbox's engine: `add` then reports that the host engine has no local
+  image with that ID;
+- `podman machine ssh` does not return the exit status of the command it
+  runs: `build.ps1` then detects a failed build only because the recipe was
+  not rewritten;
+- Windows PowerShell 5.1 or PowerShell 7 passes the build command to
+  `podman.exe` differently from the kit's tests, which run on Linux: a path
+  with a space or an apostrophe then breaks the build.
 
-From PowerShell, then the session checks of the Linux smoke test in a new
-offline session started from a project on a Windows drive:
+From PowerShell, in each PowerShell version that operators use, then the
+session checks of the Linux smoke test in a new offline session started from
+a project on a Windows drive:
 
 ```powershell
 .\build.ps1
+.\build.ps1 -RecipeDir "$env:TEMP\docgen smoke's recipes"
+Get-ChildItem "$env:TEMP\docgen smoke's recipes"; Remove-Item -Recurse "$env:TEMP\docgen smoke's recipes"
+podman machine ssh podman-machine-default false; $LASTEXITCODE
 cd ~; sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
-Get-ChildItem $env:TEMP -Filter 'docgen-build-ca-*.pem'
 ```
 
 **Expected:**
-- `build.ps1` prints the recipe path;
+- each `build.ps1` run prints a single registration command, with the
+  recipe's Windows path; the second run takes seconds, from the build cache;
+- `Get-ChildItem` lists `docgen-1.0.0.json`;
+- `$LASTEXITCODE` is not `0`;
 - `add` ends without an error;
-- `Get-ChildItem` lists no file;
 - the session checks give the results of the Linux smoke test.
 
 ### Microsoft Word
@@ -324,7 +335,7 @@ Make targets, run from the kit's root on a Linux host with rootless Podman:
 | `make image` | Build the image and write its recipe, as an operator would |
 | `make test` | Run the in-image test suites without network |
 | `make test-host` | Run the build checks that need Podman on the host: CRLF and altered-hash refusals, no CA in the image, identical contents of two builds (several minutes) |
-| `make test-windows` | Run the logic tests of `build.ps1` with a fake `podman.exe`; needs PowerShell 7 (`pwsh`) |
+| `make test-windows` | Run the logic tests of `build.ps1` with a fake `podman.exe`, whose `machine ssh` runs the real `build.sh` against a fake `podman`; needs PowerShell 7 (`pwsh`) and a non-root user |
 | `make lint` | Lint the shell scripts and the Python code |
 | `make lock` | Regenerate `image/requirements.lock` from `image/requirements.in` (needs network) |
 
@@ -332,7 +343,9 @@ The tests of `build.sh` and `build.ps1` run a fake `podman` from a temporary
 directory. Where that directory is mounted `noexec`, as in a sandbox session,
 point `DOCGEN_TEST_TMPDIR` to a directory that allows execution. Check
 `build.ps1` with PSScriptAnalyzer at warning level, for example in the
-PowerShell image of `sandbox-container`'s `tools/powershell.sh`.
+PowerShell image of `sandbox-container`'s `tools/powershell.sh`. Run the
+`build.ps1` tests in that image as your own user
+(`--user "$(id -u):$(id -g)"`): `build.sh` refuses root.
 
 ### What pins the image
 

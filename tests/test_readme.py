@@ -24,11 +24,13 @@ WINDOWS = section("### Windows\n", "## Release risks and smoke tests")
 RELEASE = section("## Release risks and smoke tests", "## Agents")
 
 
-def test_linux_section_names_every_build_sh_option():
+def test_linux_section_names_every_build_sh_operator_option():
     options = set(re.findall(r"^\s+(--[a-z-]+)\)", BUILD_SH, re.MULTILINE))
-    assert options == {"--recipe-dir", "--ca-bundle"}
-    for option in options:
+    assert options == {"--recipe-dir", "--ca-bundle", "--no-register-hint"}
+    for option in ("--recipe-dir", "--ca-bundle"):
         assert option in LINUX, option
+    # build.ps1 prints the registration command itself, with Windows paths.
+    assert "' --no-register-hint'" in BUILD_PS1
 
 
 def test_linux_section_gives_build_sh_default_and_registration():
@@ -47,19 +49,26 @@ def test_linux_section_uses_the_sandbox_toolchain_subcommands(command):
 def test_windows_section_names_every_build_ps1_parameter():
     block = BUILD_PS1[BUILD_PS1.index("param(") : BUILD_PS1.index(")", BUILD_PS1.index("param("))]
     parameters = re.findall(r"\$([A-Za-z]+)", block)
-    assert parameters == ["Connection", "Machine", "RecipeDir"]
+    assert parameters == ["Machine", "RecipeDir"]
     for parameter in parameters:
         assert f"-{parameter}" in WINDOWS, parameter
 
 
 def test_windows_section_gives_build_ps1_defaults_and_registration():
-    assert "[string]$Connection = 'podman-machine-default'" in BUILD_PS1
+    assert "[string]$Machine = 'podman-machine-default'" in BUILD_PS1
     assert "`podman-machine-default`" in WINDOWS
     assert "Join-Path $env:LOCALAPPDATA 'docgen-toolchain'" in BUILD_PS1
     assert "`%LOCALAPPDATA%\\docgen-toolchain\\`" in WINDOWS
-    assert "'  sandbox-container --container-toolchain add ''' + $recipe + ''''" in BUILD_PS1
+    assert "'  sandbox-container --container-toolchain add ''' + $recipe.Replace(\"'\", \"''\") + ''''" in BUILD_PS1
     printed = r"sandbox-container --container-toolchain add '[^']*\\docgen-toolchain\\docgen-"
     assert re.search(printed + re.escape(VERSION) + r"\.json'", WINDOWS)
+
+
+def test_windows_section_describes_the_build_in_the_machine():
+    assert "& podman.exe machine ssh $Machine $command" in BUILD_PS1
+    assert "`podman machine ssh`" in WINDOWS
+    assert "podman machine set --import-native-ca" in WINDOWS
+    assert "Export-TrustedRoot" not in BUILD_PS1
 
 
 def test_release_section_covers_each_target_environment():
@@ -69,5 +78,11 @@ def test_release_section_covers_each_target_environment():
     for heading, part in parts.items():
         assert "**Risk:**" in part, heading
         assert "**Expected:**" in part, heading
+    windows = parts["Windows Podman machine"]
+    assert "podman machine ssh podman-machine-default false; $LASTEXITCODE" in windows
+    assert re.search(r"\.\\build\.ps1 -RecipeDir \"[^\"]* [^\"]*'[^\"]*\"", windows), (
+        "no recipe directory with a space and an apostrophe"
+    )
+    assert "docgen-build-ca" not in windows
     assert f"localhost/docgen:{VERSION} selftest" in RELEASE
     assert f"docgen-{VERSION}.json" in RELEASE
