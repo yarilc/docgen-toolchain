@@ -1,0 +1,159 @@
+# Spec Delta
+
+## Purpose
+
+Let any sandbox operator, on Linux or Windows and without an image registry,
+turn the kit into a verified docgen image and a sandbox toolchain recipe that
+registers it in the shared toolchain library.
+
+## ADDED Requirements
+
+### Requirement: One build command per platform
+The kit SHALL provide `build.sh` for Linux and `build.ps1` for Windows
+PowerShell 5.1 and PowerShell 7. Each SHALL build the image
+`localhost/docgen:<kit version>` from the kit and, after a successful build,
+write the sandbox recipe for it. Neither SHALL change the sandbox toolchain
+library.
+
+#### Scenario: Linux build
+- **WHEN** an operator runs `./build.sh` from the kit on a Linux host with rootless Podman and network access
+- **THEN** the image `localhost/docgen:<kit version>` exists in their Podman storage and a recipe file is written
+
+#### Scenario: Windows build
+- **WHEN** an operator runs `.\build.ps1` from the kit in PowerShell with a running rootless Podman machine
+- **THEN** the image `localhost/docgen:<kit version>` exists in the machine's rootless storage and a recipe file is written
+
+### Requirement: Linux engine checks
+`build.sh` SHALL build with the operator's local rootless Podman. It SHALL
+refuse to build, with a message naming the problem, when the engine is
+rootful or is reached through a remote connection.
+
+#### Scenario: Rootful engine
+- **WHEN** `build.sh` runs as root or against a rootful engine
+- **THEN** it exits non-zero before building, stating that the sandbox needs a rootless engine
+
+### Requirement: Windows build in the sandbox's engine
+`build.ps1` SHALL build through `podman.exe` with the Podman machine's
+rootless connection: `podman-machine-default` by default, or one named by a
+parameter. The image SHALL land in the storage where the sandbox toolchain
+command looks for local images. Before building, it SHALL refuse a missing or
+rootful connection, or a machine that is not running.
+
+#### Scenario: Image visible to the sandbox
+- **WHEN** `build.ps1` has built the image and the operator registers the written recipe with the sandbox toolchain command from PowerShell
+- **THEN** the sandbox finds the image by the ID in the recipe and copies it into the toolchain library
+
+#### Scenario: Rootful machine
+- **WHEN** the selected connection is rootful
+- **THEN** `build.ps1` stops before building and states that the sandbox uses the machine's rootless engine
+
+#### Scenario: Machine stopped
+- **WHEN** the Podman machine is not running
+- **THEN** `build.ps1` stops before building and tells the operator to start the machine with Podman Desktop or `podman machine start`
+
+### Requirement: Generated sandbox recipe
+After a build, the kit SHALL write an image-only recipe that the sandbox's
+`--container-toolchain add` accepts. It names toolchain `docgen` at the kit
+version and lists the image by its local ID and name
+`localhost/docgen:<kit version>`. Its check runs `selftest` in the image
+without network, and its default flag is false.
+
+#### Scenario: Recipe matches the build
+- **WHEN** a build finishes
+- **THEN** the recipe's image ID equals the ID of the image just built
+
+#### Scenario: Registration
+- **WHEN** the operator registers the recipe with any sandbox wrapper's `--container-toolchain add`
+- **THEN** the command accepts it, the check passes offline, and `/toolchains/toolchains.md` lists `docgen` at the kit version with its image
+
+### Requirement: Agent guidance in the recipe
+The recipe's notes SHALL tell the agent:
+- the exact command form that runs a `make` target in the image, with the
+  current workspace bind-mounted at the same path and no network;
+- what the image contains;
+- how to use `docgen-pdf`;
+- that nothing can be installed in the image.
+
+The notes SHALL stay within the sandbox recipe limits: at most 10 notes of
+at most 300 characters each.
+
+#### Scenario: Agent reads the toolchain guide
+- **WHEN** an agent in a session reads `/toolchains/toolchains.md` after the operator registered the recipe
+- **THEN** the `docgen` entry shows a `podman run` command with `-v "$PWD:$PWD" -w "$PWD"` and `--network=none` that runs `make <target>` in `localhost/docgen:<kit version>`
+
+### Requirement: Recipe kept outside the kit
+The kit SHALL write the recipe outside the kit directory: by default to
+`${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain/` on Linux and
+`%LOCALAPPDATA%\docgen-toolchain\` on Windows. The operator can choose
+another directory with an option. The build SHALL refuse a recipe directory
+inside the kit, and SHALL print the registration command with the recipe's
+absolute path.
+
+#### Scenario: Recipe directory inside the kit
+- **WHEN** the operator asks for a recipe directory inside the kit
+- **THEN** the build stops before building, explaining that the sandbox refuses recipes inside a session's writable mounts
+
+#### Scenario: Registration command printed
+- **WHEN** a build finishes on Windows
+- **THEN** it prints a command of the form `<wrapper> --container-toolchain add <absolute Windows path of the recipe>`, naming the sandbox wrappers that can run it
+
+### Requirement: Corporate CA for build downloads
+Every build SHALL trust a CA bundle for its downloads and pass it to the
+image build as a build secret:
+- on Linux: the host's system bundle by default, or a file the operator
+  names;
+- on Windows: the certificates in the Windows trusted root stores, exported
+  to a temporary file that is deleted when the build ends.
+
+#### Scenario: Network that re-signs TLS
+- **WHEN** the operator's network re-signs TLS with a corporate CA that the host trusts
+- **THEN** the package and Python downloads of the build succeed
+
+#### Scenario: Temporary export removed
+- **WHEN** `build.ps1` ends, successfully or not
+- **THEN** the exported certificate file no longer exists
+
+### Requirement: Line endings
+The kit SHALL keep its text files with LF line endings in the repository,
+whatever the checkout settings. A build SHALL fail, naming the file, when a
+file it copies into the image contains a carriage return line ending.
+
+#### Scenario: Kit extracted with CRLF
+- **WHEN** an operator builds from a copy of the kit whose scripts were converted to CRLF
+- **THEN** the build fails naming the first converted file, and no image is tagged
+
+### Requirement: Upgrades replace the toolchain
+Each kit version SHALL produce its own image tag and recipe file, with the
+same toolchain name `docgen`. Registering a newer recipe therefore replaces
+the previous version in the sandbox library. Rebuilding one version SHALL
+overwrite that version's recipe file.
+
+#### Scenario: Upgrade
+- **WHEN** `docgen` 1.0.0 is registered, and the operator builds 1.1.0 and registers its recipe
+- **THEN** the library lists only `docgen` 1.1.0, and sessions use `localhost/docgen:1.1.0`
+
+### Requirement: Operator documentation
+The kit's README SHALL describe, for Linux and Windows:
+- prerequisites and the corporate CA setup of the Podman machine;
+- building, registering, verifying, upgrading and removing the toolchain;
+- removing old images from the host;
+- rebuilding after the Podman machine is recreated;
+- how agents use the toolchain.
+
+It SHALL state that the kit and the recipe files must stay outside every
+directory used as a sandbox workspace, and why.
+
+#### Scenario: First installation from the README
+- **WHEN** an operator follows the README on a host that meets its prerequisites
+- **THEN** `docgen` is registered in the sandbox library and its check passes
+
+#### Scenario: Upgrade while sessions run
+- **WHEN** an operator reads the README's upgrade section
+- **THEN** it states that registering a new version fails while a session with a container engine is running, and that those sessions must be closed first
+
+### Requirement: Release risks and smoke tests
+The README SHALL list, for the current kit version, each target environment that the kit's own tests do not reproduce, the risk there, and the smoke tests that check it, each with its commands and expected result.
+
+#### Scenario: Operator before the first installation
+- **WHEN** an operator reads the README's release section
+- **THEN** it names the sandbox registration on Linux, the Windows Podman machine and Microsoft Word, with a smoke test for each, its commands and its expected result

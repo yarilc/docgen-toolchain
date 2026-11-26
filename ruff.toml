@@ -1,0 +1,7 @@
+line-length = 120
+target-version = "py312"
+
+[lint]
+# A Windows drive mounted in WSL (drvfs) reports every file as executable, so
+# the executable-bit check depends on where the kit is checked out.
+extend-ignore = ["EXE002"]

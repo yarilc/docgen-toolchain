@@ -1,0 +1,10 @@
+#!/opt/docgen/venv/bin/python
+"""Check that the docgen image works offline and paginates as expected (README.md)."""
+
+import sys
+
+sys.path.insert(0, "/opt/docgen/lib")
+
+from docgen_toolchain.selftest import main  # noqa: E402
+
+sys.exit(main())

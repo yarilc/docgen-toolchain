@@ -1,0 +1,8 @@
+# Every text file is stored and checked out with LF line endings, whatever the
+# checkout settings (core.autocrlf on Windows). Scripts copied into the image
+# break with CRLF, and the image build rejects carriage returns.
+* text=auto eol=lf
+
+*.docx binary
+*.pdf binary
+*.png binary

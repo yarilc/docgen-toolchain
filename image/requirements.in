@@ -1,0 +1,19 @@
+# Python libraries of the docgen image. tools/lock.sh resolves them, with every
+# transitive dependency, into requirements.lock with hashes; the image installs
+# only the lock. Edit this file, then run `make lock`.
+
+# Document body in the Word template: styles, tables, properties.
+python-docx
+# YAML customer profiles and catalogs, keeping comments and order.
+ruamel.yaml
+# Validation of the profiles and catalogs.
+jsonschema
+# Placeholders in the standard texts.
+Jinja2
+# Text of contract PDFs, including encrypted ones signed by e-signature services.
+pypdf[crypto]
+# Clause-to-section matrix for audits.
+openpyxl
+# Tests and lint of the project's tools.
+pytest
+ruff

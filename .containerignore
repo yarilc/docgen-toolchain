@@ -1,0 +1,11 @@
+# Keep the build context to the image inputs. This is a deny list on purpose:
+# a remote Podman client (podman.exe on Windows, CONTAINER_HOST on Linux) ships
+# the build-ca secret inside the context, so an allow list ("*" with
+# exceptions) would drop the secret and fail the build.
+.git
+.agents
+.claude
+openspec
+tests
+tools
+*.md
