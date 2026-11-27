@@ -41,7 +41,13 @@ sandbox toolchain library. Every sandbox wrapper shares that library.
 - The build writes the recipe to your configuration directory, never inside
   the kit.
 
-### Linux
+### Linux and WSL
+
+Use this workflow on a native Linux host or inside a standalone WSL2 Linux
+distribution (for example Ubuntu in WSL2) that runs its own rootless Podman
+engine and Linux sandbox wrapper. If you run the sandbox from Windows
+PowerShell with Podman Desktop's WSL-backed Podman machine instead, follow
+[Windows](#windows).
 
 Prerequisites:
 - rootless Podman, the engine the sandbox uses: run the build as your own
@@ -49,7 +55,11 @@ Prerequisites:
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`
   and Docker Hub, during the build only;
 - about 1 GB of disk for each image version;
-- a sandbox wrapper installed with `--container-setup`.
+- a sandbox wrapper installed with `--container-setup`;
+- on standalone WSL2, keep the kit clone, the recipe directory and your test
+  workspaces on the native WSL2 Linux filesystem (`~/...`, `~/.config/...`)
+  rather than under `/mnt/c` (`drvfs`): `drvfs` is slower, ignores Unix
+  permission bits, and risks CRLF line-ending conversion from Windows tools.
 
 On a network that re-signs TLS, the build trusts the system CA bundle, or the
 one you pass with `--ca-bundle`.
@@ -102,6 +112,11 @@ sandbox-container --container-toolchain remove docgen   # remove it and its imag
   Podman storage with `podman rmi localhost/docgen:<old version>`.
 
 ### Windows
+
+Use this workflow from Windows PowerShell when the sandbox runs in Podman
+Desktop's WSL-backed Podman machine. If you run rootless Podman and a Linux
+sandbox wrapper natively inside a standalone WSL2 Linux distribution instead,
+follow [Linux and WSL](#linux-and-wsl).
 
 Prerequisites:
 - a rootless Podman machine with the WSL provider, created with Podman
@@ -168,14 +183,16 @@ environments cannot be reproduced there. Run the smoke tests below in each
 before relying on a new kit version. A failure is fixed by a new change of
 the kit; report it with the command's output.
 
-### Linux host with a sandbox installation
+### Linux or WSL host with a sandbox installation
 
 **Risk:** the sandbox's `add` does not find the local image, or its offline
 check fails in the real engine, for example because of the session's budgets
 or security policy.
 
-On the host, then in a new offline session started from a test project
-directory:
+On a native Linux host or inside a standalone WSL2 Linux distribution (with the
+kit clone, recipe directory and test project directory on the native Linux
+filesystem, for example under `~/`), run on the host and then in a new offline
+session started from that test project directory:
 
 ```bash
 ./build.sh
@@ -212,8 +229,8 @@ ls -l smoke.pdf smoke-out.docx
   with a space or an apostrophe then breaks the build.
 
 From PowerShell, in each PowerShell version that operators use, then the
-session checks of the Linux smoke test in a new offline session started from
-a project on a Windows drive:
+session checks of the Linux or WSL smoke test in a new offline session started
+from a project on a Windows drive:
 
 ```powershell
 .\build.ps1
@@ -229,7 +246,7 @@ cd ~; sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-tool
 - `Get-ChildItem` lists `docgen-1.0.0.json`;
 - `$LASTEXITCODE` is not `0`;
 - `add` ends without an error;
-- the session checks give the results of the Linux smoke test.
+- the session checks give the results of the Linux or WSL smoke test.
 
 ### Microsoft Word
 
@@ -328,7 +345,9 @@ number can change.
 
 ## Maintainers
 
-Make targets, run from the kit's root on a Linux host with rootless Podman:
+Make targets, run from the kit's root on a native Linux host or inside a
+standalone WSL2 Linux distribution with rootless Podman (keep the checkout on
+the native WSL2 Linux filesystem rather than `/mnt/c`):
 
 | Target | Purpose |
 | --- | --- |

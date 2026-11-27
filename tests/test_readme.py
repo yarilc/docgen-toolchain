@@ -19,7 +19,7 @@ def section(start, end):
     return README[README.index(start) : README.index(end, README.index(start))]
 
 
-LINUX = section("### Linux\n", "### Windows\n")
+LINUX = section("### Linux and WSL\n", "### Windows\n")
 WINDOWS = section("### Windows\n", "## Release risks and smoke tests")
 RELEASE = section("## Release risks and smoke tests", "## Agents")
 
@@ -44,6 +44,15 @@ def test_linux_section_gives_build_sh_default_and_registration():
 @pytest.mark.parametrize("command", ["add", "list", "verify docgen", "remove docgen"])
 def test_linux_section_uses_the_sandbox_toolchain_subcommands(command):
     assert f"--container-toolchain {command}" in LINUX
+
+
+def test_linux_and_windows_sections_cover_standalone_wsl2_guidance():
+    assert "standalone WSL2 Linux" in LINUX
+    assert "[Windows](#windows)" in LINUX
+    assert "native WSL2 Linux filesystem" in LINUX
+    assert "/mnt/c" in LINUX
+    assert "standalone WSL2 Linux" in WINDOWS
+    assert "[Linux and WSL](#linux-and-wsl)" in WINDOWS
 
 
 def test_windows_section_names_every_build_ps1_parameter():
@@ -74,10 +83,16 @@ def test_windows_section_describes_the_build_in_the_machine():
 def test_release_section_covers_each_target_environment():
     assert f"Kit version {VERSION}." in RELEASE
     parts = {part.split("\n", 1)[0]: part for part in RELEASE.split("\n### ")[1:]}
-    assert sorted(parts) == ["Linux host with a sandbox installation", "Microsoft Word", "Windows Podman machine"]
+    assert sorted(parts) == [
+        "Linux or WSL host with a sandbox installation",
+        "Microsoft Word",
+        "Windows Podman machine",
+    ]
     for heading, part in parts.items():
         assert "**Risk:**" in part, heading
         assert "**Expected:**" in part, heading
+    linux_wsl = parts["Linux or WSL host with a sandbox installation"]
+    assert "standalone WSL2 Linux distribution" in linux_wsl
     windows = parts["Windows Podman machine"]
     assert "podman machine ssh podman-machine-default false; $LASTEXITCODE" in windows
     assert re.search(r"\.\\build\.ps1 -RecipeDir \"[^\"]* [^\"]*'[^\"]*\"", windows), (
