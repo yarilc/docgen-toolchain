@@ -76,13 +76,18 @@ land in the storage where the sandbox looks for it. When it finishes, it prints
 the recipe path, by default
 `${XDG_CONFIG_HOME:-~/.config}/docgen-toolchain/docgen-<version>.json` (choose
 another directory outside the kit with `--recipe-dir DIR`), and the
-registration command. Run that command from a directory outside every
-project:
+registration command. Run that command as printed. For the clone above it
+reads:
 
 ```bash
-cd ~
-sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+cd /home/me/kits/docgen-toolchain && sandbox-container --container-toolchain add /home/me/.config/docgen-toolchain/docgen-1.0.0.json
 ```
+
+Do not run it from `~`: `--container-toolchain add` refuses a recipe inside the
+directory it runs from (or inside that directory's parent, when setup saved the
+worktree scope), and the recipe directory is inside your home directory. The
+printed command enters the kit directory instead, or the kit's `tests`
+directory when the kit sits directly in your home directory.
 
 Any wrapper works: `sandbox-container`, `claude-container`, `codex-container`,
 `opencode-container`, `pi-container` or `antigravity-container`. They share
@@ -157,12 +162,18 @@ choose another with `-Machine`. `build.ps1` refuses a stopped machine, and a
 kit or recipe directory that is not on a drive letter, before building.
 
 The build writes the recipe to `%LOCALAPPDATA%\docgen-toolchain\`, or to
-`-RecipeDir`, and prints the registration command with its Windows path:
+`-RecipeDir`, and prints the registration commands with Windows paths. Run both
+lines as printed. For the clone above they read:
 
 ```powershell
-cd ~
+Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
 sandbox-container --container-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.0.0.json'
 ```
+
+Do not run them from your home folder, which contains `%LOCALAPPDATA%`: the
+wrappers refuse a recipe inside the directory they run from. The printed
+commands enter the kit folder instead, or the kit's `tests` folder when the kit
+sits directly in your home folder.
 
 Listing, verifying, upgrading, rolling back and removing work as on Linux,
 from PowerShell.
@@ -196,7 +207,8 @@ session started from that test project directory:
 
 ```bash
 ./build.sh
-cd ~ && sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+# the registration command that build.sh printed, for a kit cloned in ~/kits:
+cd ~/kits/docgen-toolchain && sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
@@ -237,12 +249,15 @@ from a project on a Windows drive:
 .\build.ps1 -RecipeDir "$env:TEMP\docgen smoke's recipes"
 Get-ChildItem "$env:TEMP\docgen smoke's recipes"; Remove-Item -Recurse "$env:TEMP\docgen smoke's recipes"
 podman machine ssh podman-machine-default false; $LASTEXITCODE
-cd ~; sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
+# the two lines that the first .\build.ps1 printed, for a kit cloned in C:\Kits:
+Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
+sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
 ```
 
 **Expected:**
-- each `build.ps1` run prints a single registration command, with the
-  recipe's Windows path; the second run takes seconds, from the build cache;
+- each `build.ps1` run prints one `Set-Location -LiteralPath` line, with the
+  kit's path, and a single registration command, with the recipe's Windows
+  path; the second run takes seconds, from the build cache;
 - `Get-ChildItem` lists `docgen-1.0.0.json`;
 - `$LASTEXITCODE` is not `0`;
 - `add` ends without an error;

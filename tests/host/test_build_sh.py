@@ -7,6 +7,7 @@ that allows execution when the default temporary directory is mounted noexec.
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -36,6 +37,39 @@ FAKE_PODMAN = textwrap.dedent(
     esac
     """
 )
+
+
+# Calls the wrappers' recipe-location check from the printed directory, with and
+# without the saved worktree scope; argv: sandbox checkout, home, directory, recipe.
+LOCATION_CHECK = textwrap.dedent(
+    """\
+    import os, sys
+    from unittest.mock import patch
+    checkout, home, directory, recipe = sys.argv[1:]
+    sys.path.insert(0, os.path.join(checkout, "setup"))
+    import toolchains
+    env = dict(os.environ, HOME=home)
+    os.chdir(directory)
+    for scope in (False, True):
+        with patch.object(toolchains, "saved_worktree_scope", return_value=scope):
+            toolchains.check_recipe_location(recipe, env)
+    os.chdir(home)
+    try:
+        toolchains.check_recipe_location(recipe, env)
+    except toolchains.SetupError:
+        print("refused from home")
+    """
+)
+
+
+def registration(stdout):
+    """The directory and the recipe of the one printed registration command."""
+    lines = [line for line in stdout.splitlines() if "--container-toolchain add" in line]
+    assert len(lines) == 1, lines
+    words = shlex.split(lines[0])
+    assert words[0] == "cd" and words[2] == "&&", words
+    assert words[3:6] == ["sandbox-container", "--container-toolchain", "add"] and len(words) == 7, words
+    return Path(words[1]), Path(words[6])
 
 
 def modes_supported(directory):
@@ -69,9 +103,9 @@ class BuildScript(unittest.TestCase):
             "FAKE_KIT": str(KIT),
         }
 
-    def run_build(self, *args, **env):
+    def run_build(self, *args, kit=KIT, **env):
         return subprocess.run(
-            ["bash", str(KIT / "build.sh"), "--ca-bundle", str(self.ca), *args],
+            ["bash", str(kit / "build.sh"), "--ca-bundle", str(self.ca), *args],
             check=False,
             capture_output=True,
             text=True,
@@ -81,6 +115,12 @@ class BuildScript(unittest.TestCase):
 
     def calls(self):
         return self.log.read_text().splitlines()
+
+    def copy_kit(self, relative):
+        """A copy of the kit at a path relative to the temporary home directory."""
+        copy = self.directory / "home" / relative
+        shutil.copytree(KIT, copy, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
+        return copy
 
     def test_builds_and_writes_the_recipe_with_the_built_id(self):
         result = self.run_build()
@@ -93,10 +133,54 @@ class BuildScript(unittest.TestCase):
         self.assertIn(f"--secret id=build-ca,src={self.ca}", build)
         self.assertIn(f"--build-arg KIT_VERSION={VERSION}", build)
         self.assertIn(f"--tag localhost/docgen:{VERSION}", build)
-        self.assertIn(f"sandbox-container --container-toolchain add {recipe_path}", result.stdout)
+        directory, printed = registration(result.stdout)
+        self.assertEqual(printed, recipe_path)
+        self.assertEqual(directory, KIT / "tests" if recipe_path.is_relative_to(KIT.parent) else KIT)
+        self.assertIn("not from ~", result.stdout)
         if modes_supported(self.directory):
             self.assertEqual(oct(recipe_path.stat().st_mode & 0o777), "0o644")
         self.assertEqual(sorted(p.name for p in recipe_path.parent.iterdir()), [recipe_path.name])
+
+    def test_registration_enters_the_kit(self):
+        kit = self.copy_kit("kits/docgen-toolchain")
+        result = self.run_build(kit=kit)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        directory, recipe = registration(result.stdout)
+        self.assertEqual(directory, kit)
+        self.assertEqual(recipe, self.directory / f"home/.config/docgen-toolchain/docgen-{VERSION}.json")
+
+    def test_registration_enters_tests_for_a_kit_cloned_in_the_home_directory(self):
+        # With the worktree scope, the wrappers check the kit's parent: here the home directory.
+        kit = self.copy_kit("docgen-toolchain")
+        result = self.run_build(kit=kit)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(registration(result.stdout)[0], kit / "tests")
+
+    @unittest.skipUnless(os.environ.get("SANDBOX_CHECKOUT"), "SANDBOX_CHECKOUT names no sandbox-container checkout")
+    def test_printed_command_passes_the_wrappers_location_check(self):
+        for relative in ("kits/docgen-toolchain", "docgen-toolchain"):
+            with self.subTest(kit=relative):
+                result = self.run_build(kit=self.copy_kit(relative))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                directory, recipe = registration(result.stdout)
+                check = subprocess.run(
+                    [
+                        "python3",
+                        "-I",
+                        "-c",
+                        LOCATION_CHECK,
+                        os.environ["SANDBOX_CHECKOUT"],
+                        str(self.directory / "home"),
+                        str(directory),
+                        str(recipe),
+                    ],
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(check.returncode, 0, check.stderr)
+                self.assertEqual(check.stdout.strip(), "refused from home")
 
     def test_no_register_hint_leaves_the_registration_out(self):
         result = self.run_build("--no-register-hint")

@@ -37,8 +37,20 @@ def test_linux_section_gives_build_sh_default_and_registration():
     assert "recipe_dir=${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain" in BUILD_SH
     assert "recipe=$recipe_dir/docgen-$version.json" in BUILD_SH
     assert "`${XDG_CONFIG_HOME:-~/.config}/docgen-toolchain/docgen-<version>.json`" in LINUX
-    assert "sandbox-container --container-toolchain add %q" in BUILD_SH
-    assert f"sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-{VERSION}.json" in LINUX
+    assert "cd %q && sandbox-container --container-toolchain add %q" in BUILD_SH
+    printed = f"cd /home/me/kits/docgen-toolchain && sandbox-container --container-toolchain add /home/me/.config/docgen-toolchain/docgen-{VERSION}.json"
+    assert printed in LINUX
+    assert "Do not run it from `~`" in LINUX
+
+
+def test_no_registration_example_starts_from_the_home_directory():
+    # The wrappers refuse a recipe inside the directory that add runs from, and
+    # the default recipe directories are inside the home directory.
+    from_home = re.compile(
+        r"\bcd ~(?=[\s;&]|$)|Set-Location[^\n]*(?:~|\$env:USERPROFILE|\$HOME)(?=[\s;'\"]|$)", re.MULTILINE
+    )
+    assert not from_home.search(README), from_home.search(README)
+    assert "--container-toolchain add" in RELEASE
 
 
 @pytest.mark.parametrize("command", ["add", "list", "verify docgen", "remove docgen"])
@@ -71,6 +83,9 @@ def test_windows_section_gives_build_ps1_defaults_and_registration():
     assert "'  sandbox-container --container-toolchain add ''' + $recipe.Replace(\"'\", \"''\") + ''''" in BUILD_PS1
     printed = r"sandbox-container --container-toolchain add '[^']*\\docgen-toolchain\\docgen-"
     assert re.search(printed + re.escape(VERSION) + r"\.json'", WINDOWS)
+    assert """'  Set-Location -LiteralPath ''' + $registerDir.Replace("'", "''") + ''''""" in BUILD_PS1
+    assert "Set-Location -LiteralPath 'C:\\Kits\\docgen-toolchain'" in WINDOWS
+    assert "Do not run them from your home folder" in WINDOWS
 
 
 def test_windows_section_describes_the_build_in_the_machine():

@@ -127,6 +127,19 @@ function Get-RegistrationLine($Result) {
     return , @($Result.Output.Split("`n") | Where-Object { $_.Contains('--container-toolchain add') })
 }
 
+function Get-LocationLine($Result) {
+    # The printed lines that enter the registration directory before add.
+    return , @($Result.Output.Split("`n") | Where-Object { $_.Contains('Set-Location') })
+}
+
+function Copy-Kit([string]$Destination) {
+    # The files build.ps1 and build.sh use, and the tests directory that every clone has.
+    [void](New-Item -ItemType Directory -Path (Join-Path $Destination 'tests'))
+    foreach ($file in @('build.ps1', 'build.sh', 'VERSION')) {
+        Copy-Item -LiteralPath (Join-Path $kit $file) -Destination $Destination
+    }
+}
+
 # The path translation and the quoting, tested directly: on Linux, GetFullPath
 # never returns a drive path, so the end-to-end cases cannot reach that branch.
 # Only these two functions are defined from build.ps1's syntax tree.
@@ -194,6 +207,13 @@ Test-Case 'runs build.sh in the machine and prints one Windows registration comm
     $registration = Get-RegistrationLine $result
     Assert-True ($registration.Count -eq 1) ('expected one registration command, got: ' + ($registration -join ' | '))
     Assert-True ($registration[0] -ceq ("  sandbox-container --container-toolchain add '" + $recipe + "'")) $registration[0]
+    # The kit's parent contains the recipe when DOCGEN_TEST_TMPDIR lies next to the kit.
+    $expected = $kit
+    if ($recipe.StartsWith((Split-Path -Parent $kit) + [IO.Path]::DirectorySeparatorChar)) { $expected = Join-Path $kit 'tests' }
+    $location = Get-LocationLine $result
+    Assert-True ($location.Count -eq 1) ('expected one Set-Location line, got: ' + ($location -join ' | '))
+    Assert-True ($location[0] -ceq ("  Set-Location -LiteralPath '" + $expected + "'")) $location[0]
+    Assert-True ($result.Output.Contains('not from your home directory')) 'the reason for the directory is not printed'
     Assert-True (@(Get-ChildItem -Force -LiteralPath $case.Recipes).Count -eq 1) 'files other than the recipe were left'
     Assert-True (-not (Get-Call $result 'command ')[0].Contains('--ca-bundle')) 'build.ps1 passed a CA bundle'
     $pems = @(Get-ChildItem -LiteralPath ([IO.Path]::GetTempPath()) -Filter 'docgen-build-ca-*' -ErrorAction SilentlyContinue)
@@ -203,8 +223,7 @@ Test-Case 'runs build.sh in the machine and prints one Windows registration comm
 Test-Case 'passes kit and recipe paths with spaces and apostrophes unchanged' {
     param($case)
     $copy = Join-Path $case.Work "It's a kit"
-    [void](New-Item -ItemType Directory -Path $copy)
-    foreach ($file in @('build.ps1', 'build.sh', 'VERSION')) { Copy-Item -LiteralPath (Join-Path $kit $file) -Destination $copy }
+    Copy-Kit $copy
     $case.Script = Join-Path $copy 'build.ps1'
     $recipes = Join-Path $case.Work "O'Brien's recipes dir"
     $result = Invoke-Build $case @('-RecipeDir', $recipes) @{}
@@ -218,6 +237,23 @@ Test-Case 'passes kit and recipe paths with spaces and apostrophes unchanged' {
     Assert-True ($registration.Count -eq 1) ('expected one registration command, got: ' + ($registration -join ' | '))
     Assert-True ($registration[0] -ceq ("  sandbox-container --container-toolchain add '" + $recipe.Replace("'", "''") + "'")) `
         $registration[0]
+    # The kit's parent, $case.Work, contains the recipe: the command enters the kit's tests directory.
+    $location = Get-LocationLine $result
+    Assert-True ($location.Count -eq 1) ('expected one Set-Location line, got: ' + ($location -join ' | '))
+    Assert-True ($location[0] -ceq ("  Set-Location -LiteralPath '" + (Join-Path $copy 'tests').Replace("'", "''") + "'")) `
+        $location[0]
+}
+
+Test-Case 'enters the kit when its parent does not contain the recipe' {
+    param($case)
+    $copy = Join-Path (Join-Path $case.Work 'kits') 'docgen-toolchain'
+    Copy-Kit $copy
+    $case.Script = Join-Path $copy 'build.ps1'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
+    Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
+    $location = Get-LocationLine $result
+    Assert-True ($location.Count -eq 1) ('expected one Set-Location line, got: ' + ($location -join ' | '))
+    Assert-True ($location[0] -ceq ("  Set-Location -LiteralPath '" + $copy + "'")) $location[0]
 }
 
 Test-Case 'reports a failed build and prints no registration command' {

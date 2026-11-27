@@ -109,7 +109,22 @@ absolute path.
 
 #### Scenario: Registration command printed
 - **WHEN** a build finishes on Windows
-- **THEN** it prints a command of the form `<wrapper> --container-toolchain add <absolute Windows path of the recipe>`, naming the sandbox wrappers that can run it, and no registration command with the machine's path of the recipe
+- **THEN** it prints `Set-Location -LiteralPath '<registration directory>'` and a command of the form `<wrapper> --container-toolchain add '<absolute Windows path of the recipe>'` on two lines, with apostrophes doubled, naming the sandbox wrappers that can run it, and no registration command with the machine's path of the recipe
+
+### Requirement: Print a registration command that the wrappers accept
+The registration command printed by `build.sh` and `build.ps1` SHALL change to a registration directory and then run `sandbox-container --container-toolchain add <absolute recipe path>`. The directory SHALL be the kit directory, or the kit's `tests` directory when the kit's parent directory contains the recipe. Paths SHALL be quoted for the target shell.
+
+#### Scenario: Registration command printed on Linux or WSL
+- **WHEN** a build finishes on Linux or WSL with the kit at `~/kits/docgen-toolchain` and the default recipe directory
+- **THEN** it prints `cd <kit> && sandbox-container --container-toolchain add <recipe>` with both paths absolute and quoted for the shell
+
+#### Scenario: Printed command passes the location check
+- **WHEN** the operator runs the printed command, whether or not the wrapper's setup saved the worktree scope
+- **THEN** the wrapper's recipe-location check accepts the recipe
+
+#### Scenario: Kit cloned directly in the home directory
+- **WHEN** the kit's parent directory contains the recipe, for example the kit at `~/docgen-toolchain` or `C:\Users\me\docgen-toolchain` with the default recipe directory
+- **THEN** the printed command enters the kit's `tests` directory
 
 ### Requirement: CA bundle for build downloads
 Every build SHALL trust a CA bundle for its downloads and pass it to the
@@ -151,7 +166,7 @@ overwrite that version's recipe file.
 The kit's README SHALL describe, for native Linux, standalone WSL2 distributions, and Windows Podman machines:
 - prerequisites, corporate CA setup, and WSL2 native-filesystem guidance;
 - distinguishing standalone WSL2 (`build.sh`) from Windows PowerShell (`build.ps1`);
-- building, registering, verifying, upgrading, removing, image cleanup, machine recreation, and agent usage;
+- building, registering with the command that the build prints, verifying, upgrading, removing, image cleanup, machine recreation, and agent usage;
 - keeping the kit and recipes outside sandbox workspaces and why.
 
 #### Scenario: First installation from the README
@@ -165,6 +180,10 @@ The kit's README SHALL describe, for native Linux, standalone WSL2 distributions
 #### Scenario: Standalone WSL2 operator chooses the right workflow
 - **WHEN** an operator using a standalone WSL2 Linux distribution reads the README
 - **THEN** the Linux section explicitly states that it applies to standalone WSL2 Linux distributions, distinguishes that flow (`build.sh`) from Windows PowerShell with Podman machine (`build.ps1`), and instructs keeping the kit, recipes, and test workspace on the native WSL2 Linux filesystem (`~/...`, `~/.config/...`) rather than `/mnt/c` (`drvfs`)
+
+#### Scenario: README registration commands pass the location check
+- **WHEN** an operator copies a registration example from the README's Linux, Windows or smoke-test sections
+- **THEN** the example does not change to the home directory before `add`, and states that the command printed by the build is the one to run
 
 ### Requirement: Release risks and smoke tests
 The README SHALL list, for the current kit version, each target environment that the kit's own tests do not reproduce, the risk there, and the smoke tests that check it, each with its commands and expected result. The Linux host smoke test SHALL explicitly cover both native Linux hosts and standalone WSL2 Linux distributions.
