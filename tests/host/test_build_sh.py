@@ -24,8 +24,33 @@ FAKE_PODMAN = textwrap.dedent(
     # Fake podman: logs its arguments and answers like a rootless engine.
     printf '%s\\n' "$*" >> "$FAKE_LOG"
     case "$1" in
-        info) printf '%s\\n' "${FAKE_ROOTLESS:-true}" ;;
-        build) exit "${FAKE_BUILD_STATUS:-0}" ;;
+        info)
+            case "$*" in
+                *SELinuxEnabled*) printf '%s\\n' "${FAKE_SELINUX:-false}" ;;
+                *) printf '%s\\n' "${FAKE_ROOTLESS:-true}" ;;
+            esac
+            ;;
+        build)
+            if [[ -n "${FAKE_SECRET_LOG:-}" ]]; then
+                for arg in "$@"; do
+                    case "$arg" in
+                        id=build-ca,src=*)
+                            src=${arg#id=build-ca,src=}
+                            python3 -c 'import json, os, stat, sys
+p = sys.argv[1]
+d = os.path.dirname(p)
+open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({
+    "src": p, "dir": d,
+    "file_mode": stat.S_IMODE(os.stat(p).st_mode),
+    "dir_mode": stat.S_IMODE(os.stat(d).st_mode),
+    "bytes": open(p, "rb").read().decode("utf-8"),
+}))' "$src" "$FAKE_SECRET_LOG"
+                            ;;
+                    esac
+                done
+            fi
+            exit "${FAKE_BUILD_STATUS:-0}"
+            ;;
         image) printf '%s\\n' "$FAKE_IMAGE_ID" ;;
         run)
             shift
@@ -123,16 +148,25 @@ class BuildScript(unittest.TestCase):
         return copy
 
     def test_builds_and_writes_the_recipe_with_the_built_id(self):
-        result = self.run_build()
+        secret_log = self.directory / "secret.json"
+        result = self.run_build(FAKE_SECRET_LOG=str(secret_log))
         self.assertEqual(result.returncode, 0, result.stderr)
         recipe_path = self.directory / f"home/.config/docgen-toolchain/docgen-{VERSION}.json"
         recipe = json.loads(recipe_path.read_text())
         self.assertEqual(recipe["images"][0]["local"], "sha256:" + IMAGE_ID)
         self.assertEqual(recipe["images"][0]["name"], f"localhost/docgen:{VERSION}")
         build = next(call for call in self.calls() if call.startswith("build "))
-        self.assertIn(f"--secret id=build-ca,src={self.ca}", build)
+        self.assertNotIn(f"--secret id=build-ca,src={self.ca}", build)
+        self.assertIn("--secret id=build-ca,src=", build)
+        self.assertIn("/build-ca.pem", build)
         self.assertIn(f"--build-arg KIT_VERSION={VERSION}", build)
         self.assertIn(f"--tag localhost/docgen:{VERSION}", build)
+        secret_info = json.loads(secret_log.read_text())
+        self.assertEqual(secret_info["bytes"], self.ca.read_text())
+        if modes_supported(self.directory):
+            self.assertEqual(secret_info["file_mode"], 0o400)
+            self.assertEqual(secret_info["dir_mode"], 0o700)
+        self.assertFalse(Path(secret_info["dir"]).exists(), "CA stage dir was not cleaned up")
         directory, printed = registration(result.stdout)
         self.assertEqual(printed, recipe_path)
         self.assertEqual(directory, KIT / "tests" if recipe_path.is_relative_to(KIT.parent) else KIT)
@@ -140,6 +174,131 @@ class BuildScript(unittest.TestCase):
         if modes_supported(self.directory):
             self.assertEqual(oct(recipe_path.stat().st_mode & 0o777), "0o644")
         self.assertEqual(sorted(p.name for p in recipe_path.parent.iterdir()), [recipe_path.name])
+
+    def test_containerfile_pins_multiarch_ubuntu_index(self):
+        containerfile = (KIT / "Containerfile").read_text()
+        self.assertIn(
+            "ARG BASE_DIGEST=sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b",
+            containerfile,
+        )
+
+    def test_selinux_enforcing_labels_build_ca_stage_and_cleans_up(self):
+        bin_dir = self.directory / "bin"
+        chcon_log = self.directory / "chcon.log"
+        secret_log = self.directory / "selinux-secret.json"
+
+        (bin_dir / "stat").write_text('#!/bin/sh\necho "unconfined_u:object_r:user_tmp_t:s0"\n')
+        (bin_dir / "findmnt").write_text('#!/bin/sh\necho "rw,relatime"\n')
+        (bin_dir / "chcon").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {str(chcon_log)!r}\nexit 0\n')
+        for tool in ("stat", "findmnt", "chcon"):
+            (bin_dir / tool).chmod(0o755)
+
+        result = self.run_build("--no-register-hint", FAKE_SELINUX="true", FAKE_SECRET_LOG=str(secret_log))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        secret_info = json.loads(secret_log.read_text())
+        self.assertIn(f"-t container_file_t -l s0 -- {secret_info['dir']}", chcon_log.read_text())
+        self.assertFalse(Path(secret_info["dir"]).exists())
+
+        # Fixed context= mount skips chcon.
+        chcon_log.unlink()
+        (bin_dir / "findmnt").write_text('#!/bin/sh\necho "rw,context=system_u:object_r:container_file_t:s0"\n')
+        result_ctx = self.run_build("--no-register-hint", FAKE_SELINUX="true")
+        self.assertEqual(result_ctx.returncode, 0, result_ctx.stderr)
+        self.assertFalse(chcon_log.exists())
+
+        # Failing chcon aborts before podman build and removes stage dir.
+        self.log.write_text("")
+        (bin_dir / "findmnt").write_text('#!/bin/sh\necho "rw,relatime"\n')
+        (bin_dir / "chcon").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {str(chcon_log)!r}\nexit 1\n')
+        result_fail = self.run_build("--recipe-dir", str(self.directory / "selinux-fail"), FAKE_SELINUX="true")
+        self.assertNotEqual(result_fail.returncode, 0)
+        self.assertIn("container label", result_fail.stderr)
+        self.assertFalse(any(call.startswith("build ") for call in self.calls()))
+        failed_stage = chcon_log.read_text().strip().split()[-1]
+        self.assertFalse(Path(failed_stage).exists())
+
+        # Unverifiable SELinux state fails before building.
+        self.log.write_text("")
+        result_bad = self.run_build("--recipe-dir", str(self.directory / "selinux-bad"), FAKE_SELINUX="bogus")
+        self.assertNotEqual(result_bad.returncode, 0)
+        self.assertIn("SELinux", result_bad.stderr)
+        self.assertFalse(any(call.startswith("build ") for call in self.calls()))
+
+    def test_machine_flag_is_refused_on_linux(self):
+        result = self.run_build("--machine", "dev-vm")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("macOS", result.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_macos_darwin_delegates_build_via_podman_machine_ssh(self):
+        mac_bin = self.directory / "mac-bin"
+        mac_bin.mkdir()
+        out_dir = self.directory / "mac-recipes"
+        ssh_log = self.directory / "mac-podman.log"
+        ssh_log.touch()
+
+        fake_uname = mac_bin / "uname"
+        fake_uname.write_text('#!/bin/sh\nif [ "${1:-}" = "-s" ]; then echo Darwin; else echo arm64; fi\n')
+        fake_uname.chmod(0o755)
+
+        fake_podman = mac_bin / "podman"
+        recipe_file = out_dir / f"docgen-{VERSION}.json"
+        fake_podman.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            f'printf "%s\\n" "$*" >> {str(ssh_log)!r}\n'
+            'if [ "${1:-}" = "machine" ] && [ "${2:-}" = "inspect" ]; then\n'
+            '  [ -z "${CONTAINER_HOST:-}" ] && [ -z "${CONTAINER_CONNECTION:-}" ] || exit 9\n'
+            '  printf \'[{"Name":"%s","State":"running","Rootful":false}]\\n\' "$3"\n'
+            "  exit 0\n"
+            "fi\n"
+            'if [ "${1:-}" = "machine" ] && [ "${2:-}" = "ssh" ]; then\n'
+            f"  mkdir -p {str(out_dir)!r}\n"
+            f'  printf \'{{"schema":2,"name":"docgen","version":"{VERSION}","default":false,'
+            f'"images":[{{"local":"sha256:{IMAGE_ID}","name":"localhost/docgen:{VERSION}"}}],'
+            f'"check":["true"],"notes":["n"]}}\\n\' > {str(recipe_file)!r}\n'
+            "  exit 0\n"
+            "fi\n"
+            "exit 1\n"
+        )
+        fake_podman.chmod(0o755)
+
+        mac_env = {
+            "PATH": f"{mac_bin}:{os.environ['PATH']}",
+            "HOME": str(self.directory / "mac-home"),
+            "CONTAINER_HOST": "tcp://127.0.0.1:9999",
+            "SANDBOX_CONTAINER_MACOS_MACHINE": "dev-vm",
+        }
+        result = subprocess.run(
+            ["bash", str(KIT / "build.sh"), "--recipe-dir", str(out_dir)],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=mac_env,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = ssh_log.read_text()
+        self.assertIn("machine inspect dev-vm", calls)
+        self.assertIn("machine ssh dev-vm bash ", calls)
+        self.assertIn("--no-register-hint", calls)
+        _, printed = registration(result.stdout)
+        self.assertEqual(printed, recipe_file)
+
+        # Stopped machine fails cleanly.
+        fake_podman.write_text(
+            '#!/usr/bin/env bash\nprintf \'[{"Name":"%s","State":"stopped","Rootful":false}]\\n\' "$3"\n'
+        )
+        stopped = subprocess.run(
+            ["bash", str(KIT / "build.sh"), "--recipe-dir", str(self.directory / "mac-stopped")],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=mac_env,
+        )
+        self.assertNotEqual(stopped.returncode, 0)
+        self.assertIn("stopped", stopped.stderr)
 
     def test_registration_enters_the_kit(self):
         kit = self.copy_kit("kits/docgen-toolchain")

@@ -45,7 +45,10 @@ $fakePodman = @'
 printf 'podman %s\n' "$*" >> "$FAKE_LOG"
 case "$1" in
     info)
-        echo "${FAKE_ROOTLESS:-true}" ;;
+        case "$*" in
+            *SELinuxEnabled*) echo "${FAKE_SELINUX:-false}" ;;
+            *) echo "${FAKE_ROOTLESS:-true}" ;;
+        esac ;;
     build)
         exit "${FAKE_BUILD_STATUS:-0}" ;;
     image)
@@ -194,7 +197,7 @@ Test-Case 'runs build.sh in the machine and prints one Windows registration comm
     Assert-True ((Get-Call $result $command).Count -eq 1) ('unexpected command: ' + ((Get-Call $result 'command ') -join ''))
     $build = Get-Call $result 'podman build '
     Assert-True ($build.Count -eq 1) ('build.sh did not build: ' + ($result.Calls -join ' | '))
-    Assert-True ($build[0].Contains('--secret id=build-ca,src=' + $case.Ca)) 'the machine bundle is not the build secret'
+    Assert-True ($build[0].Contains('--secret id=build-ca,src=') -and $build[0].Contains('/build-ca.pem')) 'the staged machine bundle is not the build secret'
     Assert-True ($build[0].Contains('--tag localhost/docgen:' + $version)) 'the image tag is wrong'
     $recipe = Join-Path $case.Recipes ('docgen-' + $version + '.json')
     $bytes = [IO.File]::ReadAllBytes($recipe)
