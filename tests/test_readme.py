@@ -20,17 +20,33 @@ def section(start, end):
 
 
 LINUX = section("### Linux and WSL\n", "### Windows\n")
-WINDOWS = section("### Windows\n", "## Release risks and smoke tests")
+WINDOWS = section("### Windows\n", "### macOS (Apple Silicon Podman Machine)\n")
+MACOS = section("### macOS (Apple Silicon Podman Machine)\n", "## Release risks and smoke tests")
 RELEASE = section("## Release risks and smoke tests", "## Agents")
 
 
 def test_linux_section_names_every_build_sh_operator_option():
     options = set(re.findall(r"^\s+(--[a-z-]+)\)", BUILD_SH, re.MULTILINE))
-    assert options == {"--recipe-dir", "--ca-bundle", "--no-register-hint"}
+    assert options == {"--machine", "--recipe-dir", "--ca-bundle", "--no-register-hint"}
     for option in ("--recipe-dir", "--ca-bundle"):
         assert option in LINUX, option
+    assert "--machine" in MACOS
+    assert "container_file_t:s0" in LINUX
     # build.ps1 prints the registration command itself, with Windows paths.
     assert "' --no-register-hint'" in BUILD_PS1
+
+
+def test_macos_section_covers_model_b_workflow():
+    for expected in (
+        "sandbox-ref-47+",
+        "sandbox-ref-48+",
+        "--machine",
+        "SANDBOX_CONTAINER_MACOS_MACHINE",
+        "podman machine ssh",
+        "~/.config/docgen-toolchain",
+        "--container-toolchain add",
+    ):
+        assert expected in MACOS, expected
 
 
 def test_linux_section_gives_build_sh_default_and_registration():
@@ -102,6 +118,7 @@ def test_release_section_covers_each_target_environment():
         "Linux or WSL host with a sandbox installation",
         "Microsoft Word",
         "Windows Podman machine",
+        "macOS Apple Silicon Podman machine",
     ]
     for heading, part in parts.items():
         assert "**Risk:**" in part, heading

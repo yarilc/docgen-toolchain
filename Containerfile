@@ -4,7 +4,7 @@
 # Python distributions by hash. Change BASE_DIGEST or SNAPSHOT only through the
 # maintainer procedure in the README.
 
-ARG BASE_DIGEST=sha256:9a04f13b3f80ef056361e30868593b1cfd2279fe19e4081cb93a90bf56819d6a
+ARG BASE_DIGEST=sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 FROM docker.io/library/ubuntu@${BASE_DIGEST}
 
 ARG BASE_DIGEST

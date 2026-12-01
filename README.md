@@ -14,6 +14,13 @@ container engine, without network.
 There is no image registry: each operator builds the image from this kit, and
 the build writes the sandbox recipe for that image.
 
+## Architecture status
+
+| Target Linux architecture | Base OCI index | APT snapshot | Python lock | Status |
+| --- | --- | --- | --- | --- |
+| `x86_64` (`amd64`) | `ubuntu@sha256:562111b8...` (`linux/amd64`) | `20261125T000000Z` (`binary-amd64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
+| `aarch64` (`arm64`) | `ubuntu@sha256:562111b8...` (`linux/arm64/v8`) | `20261125T000000Z` (`binary-arm64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
+
 > Before relying on a new kit version, run the smoke tests in
 > [Release risks and smoke tests](#release-risks-and-smoke-tests): the kit's
 > own tests cannot reproduce every target environment.
@@ -43,15 +50,17 @@ sandbox toolchain library. Every sandbox wrapper shares that library.
 
 ### Linux and WSL
 
-Use this workflow on a native Linux host or inside a standalone WSL2 Linux
-distribution (for example Ubuntu in WSL2) that runs its own rootless Podman
-engine and Linux sandbox wrapper. If you run the sandbox from Windows
-PowerShell with Podman Desktop's WSL-backed Podman machine instead, follow
-[Windows](#windows).
+Use this workflow on a native Linux host (`x86_64` or `aarch64`) or inside a
+standalone WSL2 Linux distribution (for example Ubuntu in WSL2) that runs its
+own rootless Podman engine and Linux sandbox wrapper. On Apple Silicon macOS
+with Podman Desktop, follow [macOS (Apple Silicon Podman Machine)](#macos-apple-silicon-podman-machine).
+If you run the sandbox from Windows PowerShell with Podman Desktop's WSL-backed
+Podman machine instead, follow [Windows](#windows).
 
 Prerequisites:
 - rootless Podman, the engine the sandbox uses: run the build as your own
   user, not root;
+- Python 3 on the host (also required by the sandbox wrappers);
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`
   and Docker Hub, during the build only;
 - about 1 GB of disk for each image version;
@@ -62,7 +71,11 @@ Prerequisites:
   permission bits, and risks CRLF line-ending conversion from Windows tools.
 
 On a network that re-signs TLS, the build trusts the system CA bundle, or the
-one you pass with `--ca-bundle`.
+one you pass with `--ca-bundle`. For every Linux build, `build.sh` stages a
+`0400` copy of the CA bundle inside a newly created private `0700` temporary
+directory (labeled `container_file_t:s0` on SELinux-enforcing hosts) and
+removes it immediately after `podman build`, so custom CA bundles under `$HOME`
+work on SELinux-enforcing hosts without modifying or relabeling your file.
 
 ```bash
 git clone https://github.com/yarilc/docgen-toolchain.git ~/kits/docgen-toolchain
@@ -70,9 +83,10 @@ cd ~/kits/docgen-toolchain
 ./build.sh                                  # or: ./build.sh --ca-bundle /path/to/corporate-ca.pem
 ```
 
-`build.sh` refuses a rootful engine and a remote one (`CONTAINER_CONNECTION`,
-or a `CONTAINER_HOST` that is not a local `unix://` socket): the image must
-land in the storage where the sandbox looks for it. When it finishes, it prints
+`build.sh` refuses a rootful engine, an unverifiable SELinux state, `--machine`
+on Linux, and a remote engine (`CONTAINER_CONNECTION`, or a `CONTAINER_HOST`
+that is not a local `unix://` socket): the image must land in the storage where
+the sandbox looks for it. When it finishes, it prints
 the recipe path, by default
 `${XDG_CONFIG_HOME:-~/.config}/docgen-toolchain/docgen-<version>.json` (choose
 another directory outside the kit with `--recipe-dir DIR`), and the
@@ -185,11 +199,54 @@ then `.\build.ps1` and the printed `add` command.
 A kit file converted to CRLF fails the build and names the file. Restore the
 LF line endings, for example by cloning again.
 
+### macOS (Apple Silicon Podman Machine)
+
+Use this workflow from a native macOS terminal (`zsh` or `bash`) on Apple
+Silicon (`arm64` / `aarch64`) when running Podman Desktop's Linux Podman
+Machine with a `sandbox-ref-47+` managed sandbox command (`sandbox-ref-48+`
+required for SELinux-enforcing Podman Machine Linux guests).
+
+Prerequisites:
+- a running rootless Podman Machine (`podman machine list`) and a configured
+  macOS sandbox wrapper (`--container-install` / `--container-setup`,
+  `sandbox-ref-48+` recommended);
+- Python 3 on macOS (also required by the sandbox wrapper);
+- keep this checkout and `--recipe-dir` under a host path shared with the
+  Podman Machine at the same absolute path (such as
+  `~/kits/docgen-toolchain` and the default `~/.config/docgen-toolchain`, or an
+  explicitly shared `--volume`), outside every sandbox workspace;
+- network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`,
+  and Docker Hub from the Podman Machine during the build (behind a
+  TLS-intercepting proxy, import your CA into the Podman Machine and enable
+  host CA trust in `--container-setup`, or pass `--ca-bundle` on a shared path).
+
+From a native macOS terminal:
+
+```bash
+git clone https://github.com/yarilc/docgen-toolchain.git ~/kits/docgen-toolchain
+cd ~/kits/docgen-toolchain
+./build.sh
+```
+
+`build.sh` automatically detects `Darwin`, checks that the selected rootless
+Podman Machine (`--machine`, defaulting to `$SANDBOX_CONTAINER_MACOS_MACHINE`
+or `podman-machine-default`) is running, delegates the native `aarch64` build
+inside the machine automatically (with SELinux-safe CA staging), writes
+`docgen-1.0.0.json` under `~/.config/docgen-toolchain`, and prints the exact
+command to run directly from your macOS terminal — no manual
+`podman machine ssh` is required. Run the printed `--container-toolchain add`
+command with any configured sandbox wrapper (`sandbox-container`,
+`claude-container`, `codex-container`, etc.), never from `~`.
+
+**After the Podman Machine is recreated**, the sandbox's toolchain library and
+the machine's images are gone. Rerun `--container-install` / `--container-setup`,
+then rerun `./build.sh` and the printed `--container-toolchain add` command.
+
 ## Release risks and smoke tests
 
 Kit version 1.0.0. The kit's own tests run the image, `docgen-pdf`,
 `selftest`, the recipe and both build scripts: the scripts against a fake
-`podman`, the image in a sandbox session's container engine. Three target
+`podman`, the image in a sandbox session's container engine. Four target
 environments cannot be reproduced there. Run the smoke tests below in each
 before relying on a new kit version. A failure is fixed by a new change of
 the kit; report it with the command's output.
@@ -262,6 +319,35 @@ sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\
 - `$LASTEXITCODE` is not `0`;
 - `add` ends without an error;
 - the session checks give the results of the Linux or WSL smoke test.
+
+### macOS Apple Silicon Podman machine
+
+**Risk:**
+- LibreOffice `aarch64` layout or font rasterization can differ slightly from
+  the `x86_64` reference page breaks recorded in `image/selftest/expected.json`,
+  or SELinux `Enforcing` on Fedora CoreOS can interfere with host-mounted CA
+  staging or toolchain verification if the sandbox wrapper is older than
+  `sandbox-ref-48`.
+
+From a native macOS terminal in a shared checkout (`~/kits/docgen-toolchain`),
+then in a new offline session started from a shared test project directory:
+
+```bash
+./build.sh
+# the registration command that build.sh printed, for a kit cloned in ~/kits:
+cd ~/kits/docgen-toolchain && sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+
+# in the session
+grep -A4 '^## docgen' /toolchains/toolchains.md
+podman run --rm --network=none localhost/docgen:1.0.0 selftest
+```
+
+**Expected:**
+- `./build.sh` builds a native `aarch64` `localhost/docgen:1.0.0` inside the
+  Podman Machine without manual `podman machine ssh` and prints one macOS
+  registration command;
+- `add` ends without an error after running `selftest` offline;
+- `selftest` prints `selftest passed` inside an offline session.
 
 ### Microsoft Word
 
@@ -388,9 +474,9 @@ inputs are pinned:
 
 | Input | Where | Pinned by |
 | --- | --- | --- |
-| Ubuntu 24.04 base image | `Containerfile`, `ARG BASE_DIGEST` | amd64 image digest |
-| Ubuntu packages | `Containerfile`, `ARG SNAPSHOT`; the list in `image/apt-packages.txt` | a `snapshot.ubuntu.com` timestamp |
-| Python distributions | `image/requirements.lock`, generated from `image/requirements.in` | version and SHA-256 of every wheel |
+| Ubuntu 24.04 base image | `Containerfile`, `ARG BASE_DIGEST` | multi-arch OCI index digest (`linux/amd64`, `linux/arm64/v8`) |
+| Ubuntu packages | `Containerfile`, `ARG SNAPSHOT`; the list in `image/apt-packages.txt` | a `snapshot.ubuntu.com` timestamp (`binary-amd64` and `binary-arm64`) |
+| Python distributions | `image/requirements.lock`, generated from `image/requirements.in` | version and SHA-256 of every wheel (`x86_64`, `aarch64`, and pure-Python) |
 
 The build reads the packages only from the snapshot, and installs only the
 wheels in the lock, each checked against its hash. `/opt/docgen/manifest.json`
