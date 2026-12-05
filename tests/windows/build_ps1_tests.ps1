@@ -127,7 +127,7 @@ function Get-Call($Result, [string]$Prefix) {
 }
 
 function Get-RegistrationLine($Result) {
-    return , @($Result.Output.Split("`n") | Where-Object { $_.Contains('--container-toolchain add') })
+    return , @($Result.Output.Split("`n") | Where-Object { $_.Contains('--hull-toolchain add') })
 }
 
 function Get-LocationLine($Result) {
@@ -209,7 +209,7 @@ Test-Case 'runs build.sh in the machine and prints one Windows registration comm
     Assert-True ($result.Output.Contains('Recipe: ' + $recipe)) 'the recipe path is not printed'
     $registration = Get-RegistrationLine $result
     Assert-True ($registration.Count -eq 1) ('expected one registration command, got: ' + ($registration -join ' | '))
-    Assert-True ($registration[0] -ceq ("  sandbox-container --container-toolchain add '" + $recipe + "'")) $registration[0]
+    Assert-True ($registration[0] -ceq ("  hull-core --hull-toolchain add '" + $recipe + "'")) $registration[0]
     # The kit's parent contains the recipe when DOCGEN_TEST_TMPDIR lies next to the kit.
     $expected = $kit
     if ($recipe.StartsWith((Split-Path -Parent $kit) + [IO.Path]::DirectorySeparatorChar)) { $expected = Join-Path $kit 'tests' }
@@ -238,7 +238,7 @@ Test-Case 'passes kit and recipe paths with spaces and apostrophes unchanged' {
     Assert-True (Test-Path -LiteralPath $recipe) ('no recipe in ' + $recipes)
     $registration = Get-RegistrationLine $result
     Assert-True ($registration.Count -eq 1) ('expected one registration command, got: ' + ($registration -join ' | '))
-    Assert-True ($registration[0] -ceq ("  sandbox-container --container-toolchain add '" + $recipe.Replace("'", "''") + "'")) `
+    Assert-True ($registration[0] -ceq ("  hull-core --hull-toolchain add '" + $recipe.Replace("'", "''") + "'")) `
         $registration[0]
     # The kit's parent, $case.Work, contains the recipe: the command enters the kit's tests directory.
     $location = Get-LocationLine $result

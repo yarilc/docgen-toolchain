@@ -38,13 +38,13 @@ def test_linux_section_names_every_build_sh_operator_option():
 
 def test_macos_section_covers_model_b_workflow():
     for expected in (
-        "sandbox-ref-47+",
-        "sandbox-ref-48+",
+        "hull-ref-1+",
+        "hull-ref-1+",
         "--machine",
-        "SANDBOX_CONTAINER_MACOS_MACHINE",
+        "HULL_CORE_MACOS_MACHINE",
         "podman machine ssh",
         "~/.config/docgen-toolchain",
-        "--container-toolchain add",
+        "--hull-toolchain add",
     ):
         assert expected in MACOS, expected
 
@@ -53,8 +53,8 @@ def test_linux_section_gives_build_sh_default_and_registration():
     assert "recipe_dir=${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain" in BUILD_SH
     assert "recipe=$recipe_dir/docgen-$version.json" in BUILD_SH
     assert "`${XDG_CONFIG_HOME:-~/.config}/docgen-toolchain/docgen-<version>.json`" in LINUX
-    assert "cd %q && sandbox-container --container-toolchain add %q" in BUILD_SH
-    printed = f"cd /home/me/kits/docgen-toolchain && sandbox-container --container-toolchain add /home/me/.config/docgen-toolchain/docgen-{VERSION}.json"
+    assert "cd %q && hull-core --hull-toolchain add %q" in BUILD_SH
+    printed = f"cd /home/me/kits/docgen-toolchain && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-{VERSION}.json"
     assert printed in LINUX
     assert "Do not run it from `~`" in LINUX
 
@@ -66,12 +66,12 @@ def test_no_registration_example_starts_from_the_home_directory():
         r"\bcd ~(?=[\s;&]|$)|Set-Location[^\n]*(?:~|\$env:USERPROFILE|\$HOME)(?=[\s;'\"]|$)", re.MULTILINE
     )
     assert not from_home.search(README), from_home.search(README)
-    assert "--container-toolchain add" in RELEASE
+    assert "--hull-toolchain add" in RELEASE
 
 
 @pytest.mark.parametrize("command", ["add", "list", "verify docgen", "remove docgen"])
 def test_linux_section_uses_the_sandbox_toolchain_subcommands(command):
-    assert f"--container-toolchain {command}" in LINUX
+    assert f"--hull-toolchain {command}" in LINUX
 
 
 def test_linux_and_windows_sections_cover_standalone_wsl2_guidance():
@@ -96,8 +96,8 @@ def test_windows_section_gives_build_ps1_defaults_and_registration():
     assert "`podman-machine-default`" in WINDOWS
     assert "Join-Path $env:LOCALAPPDATA 'docgen-toolchain'" in BUILD_PS1
     assert "`%LOCALAPPDATA%\\docgen-toolchain\\`" in WINDOWS
-    assert "'  sandbox-container --container-toolchain add ''' + $recipe.Replace(\"'\", \"''\") + ''''" in BUILD_PS1
-    printed = r"sandbox-container --container-toolchain add '[^']*\\docgen-toolchain\\docgen-"
+    assert "'  hull-core --hull-toolchain add ''' + $recipe.Replace(\"'\", \"''\") + ''''" in BUILD_PS1
+    printed = r"hull-core --hull-toolchain add '[^']*\\docgen-toolchain\\docgen-"
     assert re.search(printed + re.escape(VERSION) + r"\.json'", WINDOWS)
     assert """'  Set-Location -LiteralPath ''' + $registerDir.Replace("'", "''") + ''''""" in BUILD_PS1
     assert "Set-Location -LiteralPath 'C:\\Kits\\docgen-toolchain'" in WINDOWS

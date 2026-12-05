@@ -6,7 +6,7 @@
 # Usage: ./build.sh [--machine NAME] [--recipe-dir DIR] [--ca-bundle FILE] [--no-register-hint]
 #
 #   --machine NAME       Podman Machine name on macOS
-#                        (default: $SANDBOX_CONTAINER_MACOS_MACHINE or
+#                        (default: $HULL_CORE_MACOS_MACHINE or
 #                        podman-machine-default; macOS only)
 #   --recipe-dir DIR     where to write docgen-<version>.json
 #                        (default: ${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain)
@@ -24,7 +24,7 @@ set -Eeuo pipefail
 
 CA_CANDIDATES=(/etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt)
 CONTAINER_FILE_TYPE='container_file_t'
-WRAPPERS='sandbox-container, claude-container, codex-container, opencode-container, pi-container or antigravity-container'
+WRAPPERS='hull-core, hull-amber, hull-jade, hull-slate, hull-quartz or hull-cobalt'
 
 die() { printf 'build.sh: %s\n' "$*" >&2; exit 1; }
 
@@ -65,7 +65,7 @@ if [[ "$host_os" != 'Darwin' ]]; then
         die '--machine is only supported on macOS (Podman Machine)'
     fi
 else
-    machine=${machine:-${SANDBOX_CONTAINER_MACOS_MACHINE:-podman-machine-default}}
+    machine=${machine:-${HULL_CORE_MACOS_MACHINE:-podman-machine-default}}
     if [[ ! "$machine" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$ ]]; then
         die "invalid --machine name: $machine"
     fi
@@ -137,7 +137,7 @@ print_result() {
     if [[ "$register_hint" == true ]]; then
         printf 'Recipe: %s\n\n' "$recipe"
         printf 'Register the toolchain with any sandbox wrapper (%s), for example:\n\n' "$WRAPPERS"
-        printf '  cd %q && sandbox-container --container-toolchain add %q\n\n' "$register_dir" "$recipe"
+        printf '  cd %q && hull-core --hull-toolchain add %q\n\n' "$register_dir" "$recipe"
         printf 'Run it as printed, not from ~: the wrappers refuse a recipe inside the directory they run from.\n'
         printf 'Close the sessions that have a container engine before registering a new version.\n'
     fi
