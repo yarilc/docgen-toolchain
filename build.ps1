@@ -29,7 +29,7 @@ param(
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
-$Wrappers = 'sandbox-container, claude-container, codex-container, opencode-container, pi-container or antigravity-container'
+$Wrappers = 'hull-core, hull-amber, hull-jade, hull-slate, hull-quartz or hull-cobalt'
 
 function Exit-Build([string]$Message) {
     [Console]::Error.WriteLine('build.ps1: ' + $Message)
@@ -112,7 +112,7 @@ if (-not $machineRecipeDir) {
 }
 $recipe = Join-Path $RecipeDir ('docgen-' + $version + '.json')
 
-# The wrappers' --container-toolchain add refuses a recipe inside the directory
+# The wrappers' --hull-toolchain add refuses a recipe inside the directory
 # it runs from, or inside that directory's parent when setup saved the worktree
 # scope. The recipe is never inside the kit, so the kit is accepted unless its
 # parent contains the recipe, as with a kit cloned directly in the home
@@ -171,7 +171,7 @@ Write-Output ''
 Write-Output ('Register the toolchain from PowerShell with any sandbox wrapper (' + $Wrappers + '), for example:')
 Write-Output ''
 Write-Output ('  Set-Location -LiteralPath ''' + $registerDir.Replace("'", "''") + '''')
-Write-Output ('  sandbox-container --container-toolchain add ''' + $recipe.Replace("'", "''") + '''')
+Write-Output ('  hull-core --hull-toolchain add ''' + $recipe.Replace("'", "''") + '''')
 Write-Output ''
 Write-Output 'Run them as printed, not from your home directory: the wrappers refuse a recipe inside the directory they run from.'
 Write-Output 'Close the sessions that have a container engine before registering a new version.'

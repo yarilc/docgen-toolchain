@@ -2,7 +2,7 @@
 
 A kit that builds `localhost/docgen:<version>`, a container image for
 generating customer documents from Word templates, and registers it as a
-toolchain in the offline sandbox (`sandbox-container` and its sibling
+toolchain in the offline sandbox (`hull-core` and its sibling
 wrappers).
 
 The image provides Python 3.12 with python-docx, ruamel.yaml, jsonschema,
@@ -33,7 +33,7 @@ sandbox toolchain library. Every sandbox wrapper shares that library.
 ```
  kit (this repository)        build.sh / build.ps1             sandbox
  +------------------+   +-----------------------------+   +-------------------------+
- | Containerfile    |-->| podman build                |   | --container-toolchain   |
+ | Containerfile    |-->| podman build                |   | --hull-toolchain   |
  | locks, scripts   |   |   localhost/docgen:<version>|-->|   add <recipe>          |
  +------------------+   | recipe with the image ID,   |   | copies the image, runs  |
                         |   written outside the kit   |   | selftest offline        |
@@ -64,7 +64,7 @@ Prerequisites:
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`
   and Docker Hub, during the build only;
 - about 1 GB of disk for each image version;
-- a sandbox wrapper installed with `--container-setup`;
+- a sandbox wrapper installed with `--hull-setup`;
 - on standalone WSL2, keep the kit clone, the recipe directory and your test
   workspaces on the native WSL2 Linux filesystem (`~/...`, `~/.config/...`)
   rather than under `/mnt/c` (`drvfs`): `drvfs` is slower, ignores Unix
@@ -94,17 +94,17 @@ registration command. Run that command as printed. For the clone above it
 reads:
 
 ```bash
-cd /home/me/kits/docgen-toolchain && sandbox-container --container-toolchain add /home/me/.config/docgen-toolchain/docgen-1.0.0.json
+cd /home/me/kits/docgen-toolchain && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-1.0.0.json
 ```
 
-Do not run it from `~`: `--container-toolchain add` refuses a recipe inside the
+Do not run it from `~`: `--hull-toolchain add` refuses a recipe inside the
 directory it runs from (or inside that directory's parent, when setup saved the
 worktree scope), and the recipe directory is inside your home directory. The
 printed command enters the kit directory instead, or the kit's `tests`
 directory when the kit sits directly in your home directory.
 
-Any wrapper works: `sandbox-container`, `claude-container`, `codex-container`,
-`opencode-container`, `pi-container` or `antigravity-container`. They share
+Any wrapper works: `hull-core`, `hull-amber`, `hull-jade`,
+`hull-slate`, `hull-quartz` or `hull-cobalt`. They share
 the library. `add` copies the image into the library's image store, runs
 `selftest` in it without network, and lists `docgen` in
 `/toolchains/toolchains.md` for agents. Sessions started afterwards get a
@@ -113,9 +113,9 @@ container engine that can run the image.
 Managing the toolchain:
 
 ```bash
-sandbox-container --container-toolchain list            # installed toolchains
-sandbox-container --container-toolchain verify docgen   # run selftest again
-sandbox-container --container-toolchain remove docgen   # remove it and its image
+hull-core --hull-toolchain list            # installed toolchains
+hull-core --hull-toolchain verify docgen   # run selftest again
+hull-core --hull-toolchain remove docgen   # remove it and its image
 ```
 
 - **Upgrading.** Update the kit (`git pull`), run `./build.sh` again, and
@@ -140,7 +140,7 @@ follow [Linux and WSL](#linux-and-wsl).
 Prerequisites:
 - a rootless Podman machine with the WSL provider, created with Podman
   Desktop and running;
-- a sandbox wrapper installed in that machine with `--container-setup`;
+- a sandbox wrapper installed in that machine with `--hull-setup`;
 - Windows PowerShell 5.1 or PowerShell 7, with a policy that allows local
   scripts, for example `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`;
 - the kit and the recipe directory on a local drive: the machine sees `C:\`
@@ -181,7 +181,7 @@ lines as printed. For the clone above they read:
 
 ```powershell
 Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
-sandbox-container --container-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.0.0.json'
+hull-core --hull-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.0.0.json'
 ```
 
 Do not run them from your home folder, which contains `%LOCALAPPDATA%`: the
@@ -193,7 +193,7 @@ Listing, verifying, upgrading, rolling back and removing work as on Linux,
 from PowerShell.
 
 **After the Podman machine is recreated**, the sandbox's toolchain library and
-the machine's images are gone. Run `--container-setup` again for the sandbox,
+the machine's images are gone. Run `--hull-setup` again for the sandbox,
 then `.\build.ps1` and the printed `add` command.
 
 A kit file converted to CRLF fails the build and names the file. Restore the
@@ -203,13 +203,13 @@ LF line endings, for example by cloning again.
 
 Use this workflow from a native macOS terminal (`zsh` or `bash`) on Apple
 Silicon (`arm64` / `aarch64`) when running Podman Desktop's Linux Podman
-Machine with a `sandbox-ref-47+` managed sandbox command (`sandbox-ref-48+`
+Machine with a `hull-ref-1+` managed sandbox command (`hull-ref-1+`
 required for SELinux-enforcing Podman Machine Linux guests).
 
 Prerequisites:
 - a running rootless Podman Machine (`podman machine list`) and a configured
-  macOS sandbox wrapper (`--container-install` / `--container-setup`,
-  `sandbox-ref-48+` recommended);
+  macOS sandbox wrapper (`--hull-install` / `--hull-setup`,
+  `hull-ref-1+` recommended);
 - Python 3 on macOS (also required by the sandbox wrapper);
 - keep this checkout and `--recipe-dir` under a host path shared with the
   Podman Machine at the same absolute path (such as
@@ -218,7 +218,7 @@ Prerequisites:
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`,
   and Docker Hub from the Podman Machine during the build (behind a
   TLS-intercepting proxy, import your CA into the Podman Machine and enable
-  host CA trust in `--container-setup`, or pass `--ca-bundle` on a shared path).
+  host CA trust in `--hull-setup`, or pass `--ca-bundle` on a shared path).
 
 From a native macOS terminal:
 
@@ -229,18 +229,18 @@ cd ~/kits/docgen-toolchain
 ```
 
 `build.sh` automatically detects `Darwin`, checks that the selected rootless
-Podman Machine (`--machine`, defaulting to `$SANDBOX_CONTAINER_MACOS_MACHINE`
+Podman Machine (`--machine`, defaulting to `$HULL_CORE_MACOS_MACHINE`
 or `podman-machine-default`) is running, delegates the native `aarch64` build
 inside the machine automatically (with SELinux-safe CA staging), writes
 `docgen-1.0.0.json` under `~/.config/docgen-toolchain`, and prints the exact
 command to run directly from your macOS terminal — no manual
-`podman machine ssh` is required. Run the printed `--container-toolchain add`
-command with any configured sandbox wrapper (`sandbox-container`,
-`claude-container`, `codex-container`, etc.), never from `~`.
+`podman machine ssh` is required. Run the printed `--hull-toolchain add`
+command with any configured sandbox wrapper (`hull-core`,
+`hull-amber`, `hull-jade`, etc.), never from `~`.
 
 **After the Podman Machine is recreated**, the sandbox's toolchain library and
-the machine's images are gone. Rerun `--container-install` / `--container-setup`,
-then rerun `./build.sh` and the printed `--container-toolchain add` command.
+the machine's images are gone. Rerun `--hull-install` / `--hull-setup`,
+then rerun `./build.sh` and the printed `--hull-toolchain add` command.
 
 ## Release risks and smoke tests
 
@@ -265,7 +265,7 @@ session started from that test project directory:
 ```bash
 ./build.sh
 # the registration command that build.sh printed, for a kit cloned in ~/kits:
-cd ~/kits/docgen-toolchain && sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+cd ~/kits/docgen-toolchain && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
@@ -308,7 +308,7 @@ Get-ChildItem "$env:TEMP\docgen smoke's recipes"; Remove-Item -Recurse "$env:TEM
 podman machine ssh podman-machine-default false; $LASTEXITCODE
 # the two lines that the first .\build.ps1 printed, for a kit cloned in C:\Kits:
 Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
-sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
+hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
 ```
 
 **Expected:**
@@ -327,7 +327,7 @@ sandbox-container --container-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\
   the `x86_64` reference page breaks recorded in `image/selftest/expected.json`,
   or SELinux `Enforcing` on Fedora CoreOS can interfere with host-mounted CA
   staging or toolchain verification if the sandbox wrapper is older than
-  `sandbox-ref-48`.
+  `hull-ref-1`.
 
 From a native macOS terminal in a shared checkout (`~/kits/docgen-toolchain`),
 then in a new offline session started from a shared test project directory:
@@ -335,7 +335,7 @@ then in a new offline session started from a shared test project directory:
 ```bash
 ./build.sh
 # the registration command that build.sh printed, for a kit cloned in ~/kits:
-cd ~/kits/docgen-toolchain && sandbox-container --container-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+cd ~/kits/docgen-toolchain && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
@@ -463,7 +463,7 @@ The tests of `build.sh` and `build.ps1` run a fake `podman` from a temporary
 directory. Where that directory is mounted `noexec`, as in a sandbox session,
 point `DOCGEN_TEST_TMPDIR` to a directory that allows execution. Check
 `build.ps1` with PSScriptAnalyzer at warning level, for example in the
-PowerShell image of `sandbox-container`'s `tools/powershell.sh`. Run the
+PowerShell image of `hull-core`'s `tools/powershell.sh`. Run the
 `build.ps1` tests in that image as your own user
 (`--user "$(id -u):$(id -g)"`): `build.sh` refuses root.
 

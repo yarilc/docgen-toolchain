@@ -4,7 +4,7 @@
 
 build.sh and build.ps1 pass the ID of the image they just built and save the
 output outside the kit. The recipe is image-only: the sandbox's
-`--container-toolchain add` copies the local image by this ID into its image
+`--hull-toolchain add` copies the local image by this ID into its image
 store, runs selftest in it without network, and lists the notes for agents in
 /toolchains/toolchains.md.
 """
@@ -18,7 +18,7 @@ from pathlib import Path
 HOME = Path(__file__).resolve().parents[2]
 NAME = "docgen"
 IMAGE_ID = re.compile(r"(?:sha256:)?([a-f0-9]{64})")
-# The sandbox's limits for recipe notes (sandbox-container setup/toolchains.py).
+# The sandbox's limits for recipe notes (hull-core setup/toolchains.py).
 MAX_NOTES = 10
 MAX_NOTE_LENGTH = 300
 

@@ -21,7 +21,7 @@ The kit SHALL provide `build.sh` (Linux, WSL2, and macOS) and `build.ps1` (Windo
 
 #### Scenario: macOS Apple Silicon build
 - **WHEN** an operator runs `./build.sh` from a native macOS terminal (`Darwin`, `arm64`) with a running rootless Podman Machine and shared checkout/recipe paths
-- **THEN** `build.sh` inspects the selected machine (`--machine` or `SANDBOX_CONTAINER_MACOS_MACHINE`, default `podman-machine-default`), runs `build.sh --recipe-dir ... --no-register-hint` inside the machine via `podman machine ssh`, verifies `docgen-<version>.json`, and prints the native macOS terminal registration command
+- **THEN** `build.sh` inspects the selected machine (`--machine` or `HULL_CORE_MACOS_MACHINE`, default `podman-machine-default`), runs `build.sh --recipe-dir ... --no-register-hint` inside the machine via `podman machine ssh`, verifies `docgen-<version>.json`, and prints the native macOS terminal registration command
 
 ### Requirement: Linux engine checks
 On Linux, `build.sh` SHALL build with the operator's local rootless Podman. It SHALL refuse to build, with a message naming the problem, when running as root, when the engine is rootful or remote, when `SELinuxEnabled` is unverifiable, or when `--machine` is passed on Linux.
@@ -69,7 +69,7 @@ directory that is not on a drive letter.
 
 ### Requirement: Generated sandbox recipe
 After a build, the kit SHALL write an image-only recipe that the sandbox's
-`--container-toolchain add` accepts. It names toolchain `docgen` at the kit
+`--hull-toolchain add` accepts. It names toolchain `docgen` at the kit
 version and lists the image by its local ID and name
 `localhost/docgen:<kit version>`. Its check runs `selftest` in the image
 without network, and its default flag is false.
@@ -79,7 +79,7 @@ without network, and its default flag is false.
 - **THEN** the recipe's image ID equals the ID of the image just built
 
 #### Scenario: Registration
-- **WHEN** the operator registers the recipe with any sandbox wrapper's `--container-toolchain add`
+- **WHEN** the operator registers the recipe with any sandbox wrapper's `--hull-toolchain add`
 - **THEN** the command accepts it, the check passes offline, and `/toolchains/toolchains.md` lists `docgen` at the kit version with its image
 
 ### Requirement: Agent guidance in the recipe
@@ -111,14 +111,14 @@ absolute path.
 
 #### Scenario: Registration command printed
 - **WHEN** a build finishes on Windows
-- **THEN** it prints `Set-Location -LiteralPath '<registration directory>'` and a command of the form `<wrapper> --container-toolchain add '<absolute Windows path of the recipe>'` on two lines, with apostrophes doubled, naming the sandbox wrappers that can run it, and no registration command with the machine's path of the recipe
+- **THEN** it prints `Set-Location -LiteralPath '<registration directory>'` and a command of the form `<wrapper> --hull-toolchain add '<absolute Windows path of the recipe>'` on two lines, with apostrophes doubled, naming the sandbox wrappers that can run it, and no registration command with the machine's path of the recipe
 
 ### Requirement: Print a registration command that the wrappers accept
-The registration command printed by `build.sh` and `build.ps1` SHALL change to a registration directory and then run `sandbox-container --container-toolchain add <absolute recipe path>`. The directory SHALL be the kit directory, or the kit's `tests` directory when the kit's parent directory contains the recipe. Paths SHALL be quoted for the target shell.
+The registration command printed by `build.sh` and `build.ps1` SHALL change to a registration directory and then run `hull-core --hull-toolchain add <absolute recipe path>`. The directory SHALL be the kit directory, or the kit's `tests` directory when the kit's parent directory contains the recipe. Paths SHALL be quoted for the target shell.
 
 #### Scenario: Registration command printed on Linux or WSL
 - **WHEN** a build finishes on Linux or WSL with the kit at `~/kits/docgen-toolchain` and the default recipe directory
-- **THEN** it prints `cd <kit> && sandbox-container --container-toolchain add <recipe>` with both paths absolute and quoted for the shell
+- **THEN** it prints `cd <kit> && hull-core --hull-toolchain add <recipe>` with both paths absolute and quoted for the shell
 
 #### Scenario: Printed command passes the location check
 - **WHEN** the operator runs the printed command, whether or not the wrapper's setup saved the worktree scope
@@ -163,7 +163,7 @@ overwrite that version's recipe file.
 - **THEN** the library lists only `docgen` 1.1.0, and sessions use `localhost/docgen:1.1.0`
 
 ### Requirement: Operator documentation
-The kit's README SHALL describe workflows for native Linux (`x86_64` and `aarch64`), standalone WSL2, Windows Podman machines, and Apple Silicon macOS Podman machines (Model B native terminal workflow, `sandbox-ref-47+` / `sandbox-ref-48+`): prerequisites, corporate CA setup and SELinux-safe CA staging, WSL2 native-filesystem guidance, `--machine`, building, registering with printed commands, managing, machine recreation, keeping the kit outside workspaces, and agent usage.
+The kit's README SHALL describe workflows for native Linux (`x86_64` and `aarch64`), standalone WSL2, Windows Podman machines, and Apple Silicon macOS Podman machines (Model B native terminal workflow, `hull-ref-1+` / `hull-ref-1+`): prerequisites, corporate CA setup and SELinux-safe CA staging, WSL2 native-filesystem guidance, `--machine`, building, registering with printed commands, managing, machine recreation, keeping the kit outside workspaces, and agent usage.
 
 #### Scenario: First installation from the README
 - **WHEN** an operator follows the README on a native Linux host, standalone WSL2 distribution, Windows host, or Apple Silicon macOS host with a Podman machine that meets its prerequisites
@@ -179,7 +179,7 @@ The kit's README SHALL describe workflows for native Linux (`x86_64` and `aarch6
 
 #### Scenario: Apple Silicon macOS operator follows Model B workflow
 - **WHEN** an operator reads the macOS section of `README.md`
-- **THEN** it documents running `./build.sh` and the printed sandbox wrapper commands directly from a native macOS terminal (`sandbox-ref-47+` / `sandbox-ref-48+`) without manual `podman machine ssh`, `$HOME` / `--volume` path sharing, host CA trust behind proxies, and Podman Machine recreation
+- **THEN** it documents running `./build.sh` and the printed sandbox wrapper commands directly from a native macOS terminal (`hull-ref-1+` / `hull-ref-1+`) without manual `podman machine ssh`, `$HOME` / `--volume` path sharing, host CA trust behind proxies, and Podman Machine recreation
 
 #### Scenario: README registration commands pass the location check
 - **WHEN** an operator copies a registration example from the README's Linux, Windows, macOS, or smoke-test sections

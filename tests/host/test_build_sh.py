@@ -89,11 +89,11 @@ LOCATION_CHECK = textwrap.dedent(
 
 def registration(stdout):
     """The directory and the recipe of the one printed registration command."""
-    lines = [line for line in stdout.splitlines() if "--container-toolchain add" in line]
+    lines = [line for line in stdout.splitlines() if "--hull-toolchain add" in line]
     assert len(lines) == 1, lines
     words = shlex.split(lines[0])
     assert words[0] == "cd" and words[2] == "&&", words
-    assert words[3:6] == ["sandbox-container", "--container-toolchain", "add"] and len(words) == 7, words
+    assert words[3:6] == ["hull-core", "--hull-toolchain", "add"] and len(words) == 7, words
     return Path(words[1]), Path(words[6])
 
 
@@ -267,7 +267,7 @@ class BuildScript(unittest.TestCase):
             "PATH": f"{mac_bin}:{os.environ['PATH']}",
             "HOME": str(self.directory / "mac-home"),
             "CONTAINER_HOST": "tcp://127.0.0.1:9999",
-            "SANDBOX_CONTAINER_MACOS_MACHINE": "dev-vm",
+            "HULL_CORE_MACOS_MACHINE": "dev-vm",
         }
         result = subprocess.run(
             ["bash", str(KIT / "build.sh"), "--recipe-dir", str(out_dir)],
@@ -315,7 +315,7 @@ class BuildScript(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(registration(result.stdout)[0], kit / "tests")
 
-    @unittest.skipUnless(os.environ.get("SANDBOX_CHECKOUT"), "SANDBOX_CHECKOUT names no sandbox-container checkout")
+    @unittest.skipUnless(os.environ.get("HULL_REFERENCE_CHECKOUT"), "HULL_REFERENCE_CHECKOUT names no hull-core checkout")
     def test_printed_command_passes_the_wrappers_location_check(self):
         for relative in ("kits/docgen-toolchain", "docgen-toolchain"):
             with self.subTest(kit=relative):
@@ -328,7 +328,7 @@ class BuildScript(unittest.TestCase):
                         "-I",
                         "-c",
                         LOCATION_CHECK,
-                        os.environ["SANDBOX_CHECKOUT"],
+                        os.environ["HULL_REFERENCE_CHECKOUT"],
                         str(self.directory / "home"),
                         str(directory),
                         str(recipe),
@@ -345,7 +345,7 @@ class BuildScript(unittest.TestCase):
         result = self.run_build("--no-register-hint")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f"Built localhost/docgen:{VERSION} (image ID {IMAGE_ID}).", result.stdout)
-        for text in ("Recipe:", "--container-toolchain add", "Close the sessions"):
+        for text in ("Recipe:", "--hull-toolchain add", "Close the sessions"):
             self.assertNotIn(text, result.stdout)
         self.assertTrue((self.directory / f"home/.config/docgen-toolchain/docgen-{VERSION}.json").is_file())
 

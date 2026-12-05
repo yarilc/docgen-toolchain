@@ -3,12 +3,12 @@
 VERSION := $(shell cat VERSION)
 IMAGE := localhost/docgen:$(VERSION)
 PODMAN ?= podman
-# A sandbox-container checkout whose validate_recipe checks the generated recipe (optional).
-SANDBOX_CHECKOUT ?=
+# A hull-core checkout whose validate_recipe checks the generated recipe (optional).
+HULL_REFERENCE_CHECKOUT ?=
 # The kit mounted read-only at its own path in a network-less container of the image.
 IN_IMAGE = $(PODMAN) run --rm --network=none -e PYTHONDONTWRITEBYTECODE=1 \
 	-v "$(CURDIR):$(CURDIR):ro" -w "$(CURDIR)" \
-	$(if $(SANDBOX_CHECKOUT),-v "$(SANDBOX_CHECKOUT):$(SANDBOX_CHECKOUT):ro" -e SANDBOX_CHECKOUT="$(SANDBOX_CHECKOUT)") \
+	$(if $(HULL_REFERENCE_CHECKOUT),-v "$(HULL_REFERENCE_CHECKOUT):$(HULL_REFERENCE_CHECKOUT):ro" -e HULL_REFERENCE_CHECKOUT="$(HULL_REFERENCE_CHECKOUT)") \
 	$(IMAGE)
 
 .PHONY: image test test-host test-windows lint lock

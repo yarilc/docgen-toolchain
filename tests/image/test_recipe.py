@@ -1,7 +1,7 @@
 """The generated sandbox recipe (operator-kit spec: Generated sandbox recipe, Agent guidance in the recipe).
 
-Run inside the image without network: `make test`. With SANDBOX_CHECKOUT naming a
-sandbox-container checkout (make test SANDBOX_CHECKOUT=...), the sandbox's own
+Run inside the image without network: `make test`. With HULL_REFERENCE_CHECKOUT naming a
+hull-core checkout (make test HULL_REFERENCE_CHECKOUT=...), the sandbox's own
 validate_recipe checks the output too.
 """
 
@@ -16,7 +16,7 @@ import pytest
 KIT = Path(__file__).resolve().parents[2]
 VERSION = (KIT / "VERSION").read_text().strip()
 IMAGE_ID = "0123456789abcdef" * 4
-# Keys an image-only recipe may have (sandbox-container setup/toolchains.py).
+# Keys an image-only recipe may have (hull-core setup/toolchains.py).
 ALLOWED = {"schema", "name", "version", "check", "default", "path", "env", "requires", "notes", "images"}
 
 
@@ -82,9 +82,9 @@ def test_invalid_id_is_refused(value):
     assert result.stdout == ""
 
 
-@pytest.mark.skipif(not os.environ.get("SANDBOX_CHECKOUT"), reason="SANDBOX_CHECKOUT names no sandbox checkout")
+@pytest.mark.skipif(not os.environ.get("HULL_REFERENCE_CHECKOUT"), reason="HULL_REFERENCE_CHECKOUT names no sandbox checkout")
 def test_sandbox_validates_the_recipe(recipe):
-    sys.path.insert(0, str(Path(os.environ["SANDBOX_CHECKOUT"]) / "setup"))
+    sys.path.insert(0, str(Path(os.environ["HULL_REFERENCE_CHECKOUT"]) / "setup"))
     import toolchains
 
     validated = toolchains.validate_recipe(recipe)
