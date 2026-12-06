@@ -32,8 +32,8 @@ test-windows:
 # Lint the shell scripts on the host and the Python code in the image.
 lint:
 	shellcheck build.sh tools/*.sh
-	$(IN_IMAGE) ruff check --no-cache image tests
-	$(IN_IMAGE) ruff format --check --no-cache image tests
+	$(IN_IMAGE) ruff check --no-cache image tests tools
+	$(IN_IMAGE) ruff format --check --no-cache image tests tools
 
 # Regenerate image/requirements.lock from image/requirements.in (needs network).
 lock:

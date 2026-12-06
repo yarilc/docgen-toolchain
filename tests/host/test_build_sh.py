@@ -10,6 +10,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
@@ -85,6 +86,54 @@ LOCATION_CHECK = textwrap.dedent(
         print("refused from home")
     """
 )
+
+
+# Exits nonzero when the machine lease helper (argv[1]) refuses the ancestors of argv[2].
+MAC_TRUST_CHECK = (
+    "import importlib.util, sys\n"
+    'spec = importlib.util.spec_from_file_location("machine_lease", sys.argv[1])\n'
+    "module = importlib.util.module_from_spec(spec)\n"
+    "spec.loader.exec_module(module)\n"
+    "module.checked_path(sys.argv[2])\n"
+)
+
+# A stateful fake podman on the Mac: machine list/inspect/start/stop, and an ssh that writes the recipe.
+MAC_FAKE_PODMAN = r"""#!/usr/bin/env python3
+import json, os, shlex, sys
+STATE, LOG, RECIPE = "@STATE@", "@LOG@", @RECIPE@
+args = sys.argv[1:]
+with open(LOG, "a") as f:
+    f.write(" ".join(args) + "\n")
+if any(n in os.environ for n in ("CONTAINER_HOST", "CONTAINER_CONNECTION", "DOCKER_HOST")):
+    sys.exit(9)
+data = json.load(open(STATE))
+machines = data["machines"]
+def save():
+    json.dump(data, open(STATE, "w"))
+if args[:2] == ["machine", "list"]:
+    print(json.dumps([{"Name": m["Name"], "Running": m["Running"]} for m in machines]))
+    sys.exit(0)
+match = [m for m in machines if m["Name"] == args[2]]
+if not match:
+    sys.exit(125)
+if args[:2] == ["machine", "inspect"]:
+    print(json.dumps([{"Name": args[2], "Rootful": False}]))
+elif args[:2] == ["machine", "start"]:
+    match[0]["Running"] = True
+    save()
+elif args[:2] == ["machine", "stop"]:
+    match[0]["Running"] = False
+    save()
+elif args[:2] == ["machine", "ssh"]:
+    if not match[0]["Running"]:
+        sys.exit(125)
+    words = shlex.split(args[3])
+    out = words[words.index("--recipe-dir") + 1]
+    os.makedirs(out, exist_ok=True)
+    open(os.path.join(out, "docgen-" + RECIPE["version"] + ".json"), "w").write(json.dumps(RECIPE) + "\n")
+else:
+    sys.exit(99)
+"""
 
 
 def registration(stdout):
@@ -230,75 +279,90 @@ class BuildScript(unittest.TestCase):
         self.assertIn("macOS", result.stderr)
         self.assertEqual(self.calls(), [])
 
-    def test_macos_darwin_delegates_build_via_podman_machine_ssh(self):
+    def mac_fixture(self, machines):
+        """Fake Darwin uname and a stateful fake podman (machine list/inspect/start/stop/ssh) under a trusted HOME."""
+        helper = KIT / "tools" / "machine_lease.py"
+        check = [sys.executable, "-I", "-c", MAC_TRUST_CHECK, str(helper), str(self.directory)]
+        try:
+            subprocess.run(check, check=True, capture_output=True)
+        except subprocess.CalledProcessError:
+            self.skipTest("the machine lease refuses this temporary directory; set DOCGEN_TEST_TMPDIR to a private one")
         mac_bin = self.directory / "mac-bin"
         mac_bin.mkdir()
-        out_dir = self.directory / "mac-recipes"
-        ssh_log = self.directory / "mac-podman.log"
-        ssh_log.touch()
-
         fake_uname = mac_bin / "uname"
         fake_uname.write_text('#!/bin/sh\nif [ "${1:-}" = "-s" ]; then echo Darwin; else echo arm64; fi\n')
         fake_uname.chmod(0o755)
-
-        fake_podman = mac_bin / "podman"
-        recipe_file = out_dir / f"docgen-{VERSION}.json"
-        fake_podman.write_text(
-            "#!/usr/bin/env bash\n"
-            "set -euo pipefail\n"
-            f'printf "%s\\n" "$*" >> {str(ssh_log)!r}\n'
-            'if [ "${1:-}" = "machine" ] && [ "${2:-}" = "inspect" ]; then\n'
-            '  [ -z "${CONTAINER_HOST:-}" ] && [ -z "${CONTAINER_CONNECTION:-}" ] || exit 9\n'
-            '  printf \'[{"Name":"%s","State":"running","Rootful":false}]\\n\' "$3"\n'
-            "  exit 0\n"
-            "fi\n"
-            'if [ "${1:-}" = "machine" ] && [ "${2:-}" = "ssh" ]; then\n'
-            f"  mkdir -p {str(out_dir)!r}\n"
-            f'  printf \'{{"schema":2,"name":"docgen","version":"{VERSION}","default":false,'
-            f'"images":[{{"local":"sha256:{IMAGE_ID}","name":"localhost/docgen:{VERSION}"}}],'
-            f'"check":["true"],"notes":["n"]}}\\n\' > {str(recipe_file)!r}\n'
-            "  exit 0\n"
-            "fi\n"
-            "exit 1\n"
-        )
-        fake_podman.chmod(0o755)
-
-        mac_env = {
-            "PATH": f"{mac_bin}:{os.environ['PATH']}",
-            "HOME": str(self.directory / "mac-home"),
-            "CONTAINER_HOST": "tcp://127.0.0.1:9999",
-            "HULL_CORE_MACOS_MACHINE": "dev-vm",
+        state = self.directory / "mac-state.json"
+        state.write_text(json.dumps({"machines": machines}))
+        log = self.directory / "mac-podman.log"
+        log.touch()
+        recipe = {
+            "schema": 2,
+            "name": "docgen",
+            "version": VERSION,
+            "default": False,
+            "images": [{"local": f"sha256:{IMAGE_ID}", "name": f"localhost/docgen:{VERSION}"}],
+            "check": ["true"],
+            "notes": ["n"],
         }
-        result = subprocess.run(
-            ["bash", str(KIT / "build.sh"), "--recipe-dir", str(out_dir)],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            env=mac_env,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        calls = ssh_log.read_text()
-        self.assertIn("machine inspect dev-vm", calls)
-        self.assertIn("machine ssh dev-vm bash ", calls)
-        self.assertIn("--no-register-hint", calls)
-        _, printed = registration(result.stdout)
-        self.assertEqual(printed, recipe_file)
+        fake_podman = mac_bin / "podman"
+        text = MAC_FAKE_PODMAN.replace("@STATE@", str(state)).replace("@LOG@", str(log))
+        fake_podman.write_text(text.replace("@RECIPE@", repr(recipe)))
+        fake_podman.chmod(0o755)
+        home = self.directory / "mac-home"
+        home.mkdir(mode=0o700)
+        env = {"PATH": f"{mac_bin}:{os.environ['PATH']}", "HOME": str(home)}
+        return env, state, log
 
-        # Stopped machine fails cleanly.
-        fake_podman.write_text(
-            '#!/usr/bin/env bash\nprintf \'[{"Name":"%s","State":"stopped","Rootful":false}]\\n\' "$3"\n'
-        )
-        stopped = subprocess.run(
-            ["bash", str(KIT / "build.sh"), "--recipe-dir", str(self.directory / "mac-stopped")],
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=120,
-            env=mac_env,
-        )
-        self.assertNotEqual(stopped.returncode, 0)
-        self.assertIn("stopped", stopped.stderr)
+    def run_mac_build(self, env, *args):
+        command = ["bash", str(KIT / "build.sh"), *args]
+        return subprocess.run(command, check=False, capture_output=True, text=True, timeout=120, env=env)
+
+    def test_macos_darwin_delegates_build_via_podman_machine_ssh(self):
+        env, state, log = self.mac_fixture([{"Name": "hull", "Running": False}])
+        out_dir = self.directory / "mac-recipes"
+        env["CONTAINER_HOST"] = "tcp://127.0.0.1:9999"
+        result = self.run_mac_build(env, "--recipe-dir", str(out_dir))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text().splitlines()
+        verbs = [" ".join(call.split()[:3]) for call in calls]
+        expected = ["machine list --format", "machine inspect hull", "machine start hull", "machine ssh hull"]
+        self.assertEqual(verbs, [*expected, "machine stop hull"])
+        ssh = [call for call in calls if call.startswith("machine ssh hull bash ")][0]
+        self.assertIn("--no-register-hint", ssh)
+        self.assertFalse(json.loads(state.read_text())["machines"][0]["Running"])
+        _, printed = registration(result.stdout)
+        self.assertEqual(printed, out_dir / f"docgen-{VERSION}.json")
+        sessions = Path(env["HOME"]) / ".local/state/hull/machines/hull/sessions"
+        self.assertEqual(list(sessions.glob("*.lock")), [])
+
+    def test_macos_machine_variable_and_option_precedence(self):
+        env, _, log = self.mac_fixture([{"Name": "dev", "Running": True}, {"Name": "other", "Running": False}])
+        env["HULL_CORE_MACOS_MACHINE"] = "dev"
+        result = self.run_mac_build(env, "--recipe-dir", str(self.directory / "out-dev"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("machine ssh dev bash ", log.read_text())
+        log.write_text("")
+        # The first build left no lease, so it stopped dev; --machine wins over the variable.
+        result = self.run_mac_build(env, "--machine", "other", "--recipe-dir", str(self.directory / "out-other"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = log.read_text()
+        self.assertIn("machine ssh other bash ", calls)
+        self.assertNotIn("machine ssh dev", calls)
+
+    def test_macos_refuses_another_running_machine_before_ssh(self):
+        machines = [{"Name": "hull", "Running": False}, {"Name": "podman-machine-default", "Running": True}]
+        env, state, log = self.mac_fixture(machines)
+        refused = self.directory / "mac-refused"
+        result = self.run_mac_build(env, "--recipe-dir", str(refused))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("another Podman Machine (podman-machine-default) is running", result.stderr)
+        self.assertIn("podman machine stop podman-machine-default", result.stderr)
+        calls = log.read_text()
+        for verb in ("machine start", "machine ssh", "machine stop"):
+            self.assertNotIn(verb, calls)
+        self.assertTrue(json.loads(state.read_text())["machines"][1]["Running"])
+        self.assertFalse((refused / f"docgen-{VERSION}.json").exists())
 
     def test_registration_enters_the_kit(self):
         kit = self.copy_kit("kits/docgen-toolchain")

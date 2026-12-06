@@ -48,6 +48,27 @@ sandbox toolchain library. Every sandbox wrapper shares that library.
 - The build writes the recipe to your configuration directory, never inside
   the kit.
 
+**On macOS and Windows the image must be built in the wrappers' `hull`
+machine.** The wrappers run in a dedicated rootless Podman machine named
+`hull`, and `--hull-toolchain add` looks for the local image in that machine's
+engine. An image built in another machine, such as `podman-machine-default`,
+is not visible there, and `add` stops with `The host engine has no local image
+sha256:...`: stop the other machine, build again, which builds in `hull` and
+rewrites the recipe with the new image ID, then run the printed `add` again.
+
+The wrappers start `hull` for a session and stop it when the last session ends.
+The build joins the same machine lease, as hull-core describes it for host tools
+in [docs/macos.md](https://github.com/yarilc/hull-core/blob/main/docs/macos.md#machine-lease-for-host-tools)
+and [docs/windows.md](https://github.com/yarilc/hull-core/blob/main/docs/windows.md#machine-lease-for-host-tools):
+- it refuses while another Podman machine runs, and never stops that machine;
+- it refuses a missing or rootful `hull`;
+- it starts `hull` when it is stopped, and stops it again when the build ends and no wrapper session or other tool uses it;
+- a wrapper session open during the build shares the machine, and keeps it running if the build ends first.
+
+The printed `--hull-toolchain add` then starts and stops `hull` again on its
+own. If you close the terminal or console during a build, `hull` may stay
+running until the next wrapper session or build ends.
+
 ### Linux and WSL
 
 Use this workflow on a native Linux host (`x86_64` or `aarch64`) or inside a
@@ -138,9 +159,9 @@ sandbox wrapper natively inside a standalone WSL2 Linux distribution instead,
 follow [Linux and WSL](#linux-and-wsl).
 
 Prerequisites:
-- a rootless Podman machine with the WSL provider, created with Podman
-  Desktop and running;
-- a sandbox wrapper installed in that machine with `--hull-setup`;
+- the dedicated rootless `hull` Podman machine (WSL provider) that a hull
+  wrapper's `--hull-install` or `--hull-setup` creates; it may be stopped,
+  but `podman-machine-default` and any other machine must be stopped;
 - Windows PowerShell 5.1 or PowerShell 7, with a policy that allows local
   scripts, for example `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`;
 - the kit and the recipe directory on a local drive: the machine sees `C:\`
@@ -171,9 +192,12 @@ cd C:\Kits\docgen-toolchain
 `build.ps1` runs the kit's `build.sh` inside the machine with
 `podman machine ssh`, as the machine's user. The build is therefore the Linux
 one, in the machine's rootless engine where the sandbox runs, and `build.sh`
-refuses root and a rootful engine. The machine is `podman-machine-default`;
-choose another with `-Machine`. `build.ps1` refuses a stopped machine, and a
-kit or recipe directory that is not on a drive letter, before building.
+refuses root and a rootful engine. The machine is `hull`, or the one that
+`$env:HULL_CORE_WINDOWS_MACHINE` names; choose another with `-Machine`.
+`build.ps1` joins the machine lease: it starts a stopped machine for the build
+and stops it again afterwards when nothing else uses it. Before building it
+refuses another running machine, a missing or rootful one, and a kit or recipe
+directory that is not on a drive letter.
 
 The build writes the recipe to `%LOCALAPPDATA%\docgen-toolchain\`, or to
 `-RecipeDir`, and prints the registration commands with Windows paths. Run both
@@ -202,14 +226,12 @@ LF line endings, for example by cloning again.
 ### macOS (Apple Silicon Podman Machine)
 
 Use this workflow from a native macOS terminal (`zsh` or `bash`) on Apple
-Silicon (`arm64` / `aarch64`) when running Podman Desktop's Linux Podman
-Machine with a `hull-ref-1+` managed sandbox command (`hull-ref-1+`
-required for SELinux-enforcing Podman Machine Linux guests).
+Silicon (`arm64` / `aarch64`) with a `hull-ref-1+` managed sandbox command.
 
 Prerequisites:
-- a running rootless Podman Machine (`podman machine list`) and a configured
-  macOS sandbox wrapper (`--hull-install` / `--hull-setup`,
-  `hull-ref-1+` recommended);
+- the dedicated rootless `hull` Podman Machine that a hull wrapper's
+  `--hull-install` / `--hull-setup` creates; `hull` may be stopped, but
+  `podman-machine-default` and any other machine must be stopped;
 - Python 3 on macOS (also required by the sandbox wrapper);
 - keep this checkout and `--recipe-dir` under a host path shared with the
   Podman Machine at the same absolute path (such as
@@ -228,10 +250,12 @@ cd ~/kits/docgen-toolchain
 ./build.sh
 ```
 
-`build.sh` automatically detects `Darwin`, checks that the selected rootless
-Podman Machine (`--machine`, defaulting to `$HULL_CORE_MACOS_MACHINE`
-or `podman-machine-default`) is running, delegates the native `aarch64` build
-inside the machine automatically (with SELinux-safe CA staging), writes
+`build.sh` automatically detects `Darwin`, joins the machine lease of the
+selected rootless Podman Machine (`--machine`, defaulting to
+`$HULL_CORE_MACOS_MACHINE` or `hull`) with `tools/machine_lease.py`, starting
+it when it is stopped, delegates the native `aarch64` build inside the machine
+automatically (with SELinux-safe CA staging), stops the machine again when no
+wrapper session uses it, writes
 `docgen-1.0.0.json` under `~/.config/docgen-toolchain`, and prints the exact
 command to run directly from your macOS terminal — no manual
 `podman machine ssh` is required. Run the printed `--hull-toolchain add`
@@ -305,13 +329,15 @@ from a project on a Windows drive:
 .\build.ps1
 .\build.ps1 -RecipeDir "$env:TEMP\docgen smoke's recipes"
 Get-ChildItem "$env:TEMP\docgen smoke's recipes"; Remove-Item -Recurse "$env:TEMP\docgen smoke's recipes"
-podman machine ssh podman-machine-default false; $LASTEXITCODE
+podman machine start hull; podman machine ssh hull false; $LASTEXITCODE; podman machine stop hull
 # the two lines that the first .\build.ps1 printed, for a kit cloned in C:\Kits:
 Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
 hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
 ```
 
 **Expected:**
+- with no wrapper session open, each `build.ps1` run starts `hull` and stops it
+  again when it ends;
 - each `build.ps1` run prints one `Set-Location -LiteralPath` line, with the
   kit's path, and a single registration command, with the recipe's Windows
   path; the second run takes seconds, from the build cache;
@@ -343,6 +369,8 @@ podman run --rm --network=none localhost/docgen:1.0.0 selftest
 ```
 
 **Expected:**
+- with no wrapper session open, `./build.sh` starts `hull` and stops it again
+  when it ends;
 - `./build.sh` builds a native `aarch64` `localhost/docgen:1.0.0` inside the
   Podman Machine without manual `podman machine ssh` and prints one macOS
   registration command;

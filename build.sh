@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Build the docgen image with the operator's rootless Podman engine (directly on
-# Linux/WSL2, or inside the running Podman Machine on macOS), then write its
+# Linux/WSL2, or on macOS inside the hull wrappers' Podman Machine, which the
+# build starts and stops through the wrappers' machine lease), then write its
 # sandbox toolchain recipe outside the kit (README.md, Operators).
 #
 # Usage: ./build.sh [--machine NAME] [--recipe-dir DIR] [--ca-bundle FILE] [--no-register-hint]
 #
 #   --machine NAME       Podman Machine name on macOS
-#                        (default: $HULL_CORE_MACOS_MACHINE or
-#                        podman-machine-default; macOS only)
+#                        (default: $HULL_CORE_MACOS_MACHINE or hull, the
+#                        machine of the hull wrappers; macOS only)
 #   --recipe-dir DIR     where to write docgen-<version>.json
 #                        (default: ${XDG_CONFIG_HOME:-$HOME/.config}/docgen-toolchain)
 #   --ca-bundle FILE     CA bundle that verifies the build's downloads
@@ -65,7 +66,7 @@ if [[ "$host_os" != 'Darwin' ]]; then
         die '--machine is only supported on macOS (Podman Machine)'
     fi
 else
-    machine=${machine:-${HULL_CORE_MACOS_MACHINE:-podman-machine-default}}
+    machine=${machine:-${HULL_CORE_MACOS_MACHINE:-hull}}
     if [[ ! "$machine" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$ ]]; then
         die "invalid --machine name: $machine"
     fi
@@ -150,31 +151,7 @@ if [[ "$host_os" == 'Darwin' ]]; then
         ca_bundle_abs=$(python3 -I -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$ca_bundle")
     fi
 
-    command -v podman >/dev/null || die 'podman is not installed; install Podman Desktop and create a rootless Podman Machine (README.md)'
-    machine_json=$(env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u DOCKER_HOST podman machine inspect "$machine" 2>/dev/null) \
-        || die "cannot inspect Podman Machine $machine; start a rootless machine with podman machine start and retry"
-    python3 -I - "$machine" "$machine_json" <<'PY' || exit 1
-import json
-import sys
-
-name, raw = sys.argv[1], sys.argv[2]
-try:
-    data = json.loads(raw)
-except ValueError:
-    print(f'build.sh: Podman returned invalid metadata for machine {name}', file=sys.stderr)
-    sys.exit(1)
-if not isinstance(data, list) or not data or not isinstance(data[0], dict):
-    print(f'build.sh: Podman returned unexpected metadata for machine {name}', file=sys.stderr)
-    sys.exit(1)
-entry = data[0]
-state = entry.get('State') or 'missing'
-if state != 'running':
-    print(f'build.sh: Podman Machine {name} is {state}; start it with podman machine start {name}', file=sys.stderr)
-    sys.exit(1)
-if entry.get('Rootful') is not False:
-    print(f'build.sh: Podman Machine {name} must use rootless Podman', file=sys.stderr)
-    sys.exit(1)
-PY
+    command -v podman >/dev/null || die 'podman is not installed; install Podman and run --hull-setup with a hull wrapper (README.md)'
 
     before_sig=$(python3 -I - "$recipe" <<'PY'
 import os, sys
@@ -194,8 +171,14 @@ print(shlex.join(args))
 PY
 )
     printf 'Running build.sh in the Podman Machine %s...\n' "$machine"
-    if ! env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u DOCKER_HOST podman machine ssh "$machine" "$guest_cmd"; then
-        die "the build in Podman Machine $machine failed; ensure $kit and $recipe_dir are shared with the machine (see README.md)"
+    # Join the hull wrappers' machine lease (hull-core docs/macos.md, "Machine
+    # lease for host tools"): the helper refuses another running machine and a
+    # missing or rootful one, starts a stopped machine, and on exit stops it
+    # when no wrapper session or other tool still holds it.
+    if ! env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u DOCKER_HOST \
+        python3 -I "$kit/tools/machine_lease.py" --machine "$machine" -- \
+        podman machine ssh "$machine" "$guest_cmd"; then
+        die "the build in Podman Machine $machine did not finish (see the message above); ensure $kit and $recipe_dir are shared with the machine (see README.md)"
     fi
 
     image_id=$(python3 -I - "$recipe" "$before_sig" <<'PY'
