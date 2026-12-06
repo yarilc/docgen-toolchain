@@ -14,7 +14,7 @@
   - keep the recipe check after a successful run.
 
   Verify with `bash -n build.sh`.
-- [ ] 2.2 Update `tests/host/test_build_sh.py` for the default `hull`, the variable and option precedence, and the start and stop of a stopped machine. Verify that `python3 -m unittest discover -s tests/host -v` shows no new failures compared with `main` on the same host.
+- [x] 2.2 Update `tests/host/test_build_sh.py` for the default `hull`, the variable and option precedence, and the start and stop of a stopped machine. Verify that `python3 -m unittest discover -s tests/host -v` shows no new failures compared with `main` on the same host.
 
 ## 3. Windows build through the lease
 
@@ -25,7 +25,7 @@
   - replace the "is stopped" refusal.
 
   Verify by `grep` that it uses no PowerShell 7-only operators.
-- [ ] 3.2 Extend `tests/windows/build_ps1_tests.ps1` with the machine state file and the cases of design D5, and replace "refuses a stopped machine before building". Run `pwsh -NoProfile -File tests/windows/build_ps1_tests.ps1` when PowerShell is available; otherwise record it as unavailable in the session.
+- [x] 3.2 Extend `tests/windows/build_ps1_tests.ps1` with the machine state file and the cases of design D5, and replace "refuses a stopped machine before building". Run `pwsh -NoProfile -File tests/windows/build_ps1_tests.ps1` when PowerShell is available; otherwise record it as unavailable in the session.
 
 ## 4. README
 
@@ -40,7 +40,7 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run the following in the session, with private workspace scratch and npm absent from `PATH`, and compare each with `main` on the same host:
+- [x] 5.1 Run the following in the session, with private workspace scratch and npm absent from `PATH`, and compare each with `main` on the same host:
   - `python3 -m unittest discover -s tests/host -v` with `DOCGEN_TEST_TMPDIR` and `HULL_REFERENCE_CHECKOUT`;
   - `python3 -m py_compile tools/machine_lease.py` under Python 3.9 in the Rocky Linux 9 image;
   - `cmp` of `tools/machine_lease.py` against the al2023 kit's copy;

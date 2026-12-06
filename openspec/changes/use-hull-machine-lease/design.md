@@ -147,3 +147,18 @@ Operators who built the image in `podman-machine-default`:
 3. Run the printed `--hull-toolchain add`.
 
 The old image can be removed from `podman-machine-default`.
+
+## Verification record
+
+The checks ran on 2026-12-06 in a Claude Code session on Linux aarch64 `7.2.11-300.fc45.aarch64`, Python 3.11.2, npm absent from `PATH` and private workspace scratch storage. Independent Haiku subagents ran the host suites and the Python 3.9 check, and each report was checked against its log.
+
+| Check | Result |
+| --- | --- |
+| `python3 -m unittest discover -s tests/host -v` with `DOCGEN_TEST_TMPDIR` and `HULL_REFERENCE_CHECKOUT=<hull-core>`, branch `87b7b44` | 43 tests: 5 failures, no skips. |
+| Same suite on `main` (`04f59c8`, exported) | 21 tests: the same 5 failures. They are the build cases that need the pinned Ubuntu base, which the session cannot pull (`lookup registry-1.docker.io: Temporary failure in name resolution`), as in the 2026-12-05 record. The 22 new or rewritten tests all pass: the 20 of `tests/host/test_machine_lease.py`, including the 4 cross-checks against `hull-core`'s `launcher/macos/machine.py`, and the macOS cases of `tests/host/test_build_sh.py`. |
+| `tests/test_readme.py` | `pytest` is not installed on the session host, so the 11 tests ran through a minimal stand-in for `pytest.mark.parametrize`; all passed. `make test` with the docgen image remains a follow-up. |
+| `python3 -m py_compile` of `tools/machine_lease.py` under Python 3.9.25, Rocky Linux 9 image `21dfb2320b56`, and `--help` there | Passed. The file is identical to al2023-systemd-toolchain's copy (SHA-256 `7d79a13bfd42c0d55ff3f54323ee5274a436f3a560b482e2570ea41abf241da1`). |
+| `bash -n build.sh` | Passed. |
+| `pwsh -NoProfile -File tests/windows/build_ps1_tests.ps1` | Unavailable in the session: no PowerShell, and `hull-core`'s pinned PowerShell image cannot be built (the PowerShell Gallery answered HTTP 502). |
+| `make lint` (ShellCheck, `ruff check` and `ruff format --check` over `image tests tools`) | Unavailable in the session: no `shellcheck`, and `ruff` exists only in the docgen image, which the session cannot build. The new Python files keep `ruff format`'s style by hand (double quotes, lines of at most 120 characters). |
+| `python3 -I ../hull-core/tools/legacy-names.py .`, `openspec validate use-hull-machine-lease --strict`, `git diff --check main` | Passed. |
