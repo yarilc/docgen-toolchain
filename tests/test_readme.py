@@ -39,9 +39,10 @@ def test_linux_section_names_every_build_sh_operator_option():
 def test_macos_section_covers_model_b_workflow():
     for expected in (
         "hull-ref-1+",
-        "hull-ref-1+",
         "--machine",
         "HULL_CORE_MACOS_MACHINE",
+        "`hull`",
+        "tools/machine_lease.py",
         "podman machine ssh",
         "~/.config/docgen-toolchain",
         "--hull-toolchain add",
@@ -92,8 +93,11 @@ def test_windows_section_names_every_build_ps1_parameter():
 
 
 def test_windows_section_gives_build_ps1_defaults_and_registration():
-    assert "[string]$Machine = 'podman-machine-default'" in BUILD_PS1
-    assert "`podman-machine-default`" in WINDOWS
+    assert "[string]$Machine = ''" in BUILD_PS1
+    assert "if ([string]::IsNullOrEmpty($Machine)) { $Machine = $env:HULL_CORE_WINDOWS_MACHINE }" in BUILD_PS1
+    assert "if ([string]::IsNullOrEmpty($Machine)) { $Machine = 'hull' }" in BUILD_PS1
+    assert "The machine is `hull`" in WINDOWS
+    assert "`$env:HULL_CORE_WINDOWS_MACHINE`" in WINDOWS
     assert "Join-Path $env:LOCALAPPDATA 'docgen-toolchain'" in BUILD_PS1
     assert "`%LOCALAPPDATA%\\docgen-toolchain\\`" in WINDOWS
     assert "'  hull-core --hull-toolchain add ''' + $recipe.Replace(\"'\", \"''\") + ''''" in BUILD_PS1
@@ -126,10 +130,24 @@ def test_release_section_covers_each_target_environment():
     linux_wsl = parts["Linux or WSL host with a sandbox installation"]
     assert "standalone WSL2 Linux distribution" in linux_wsl
     windows = parts["Windows Podman machine"]
-    assert "podman machine ssh podman-machine-default false; $LASTEXITCODE" in windows
+    assert "podman machine ssh hull false; $LASTEXITCODE" in windows
     assert re.search(r"\.\\build\.ps1 -RecipeDir \"[^\"]* [^\"]*'[^\"]*\"", windows), (
         "no recipe directory with a space and an apostrophe"
     )
     assert "docgen-build-ca" not in windows
     assert f"localhost/docgen:{VERSION} selftest" in RELEASE
     assert f"docgen-{VERSION}.json" in RELEASE
+
+
+def test_operators_section_explains_the_hull_machine_lease():
+    operators = section("## Operators\n", "### Linux and WSL\n")
+    assert "The host engine has no local image" in operators
+    for platform in ("macos", "windows"):
+        link = f"https://github.com/yarilc/hull-core/blob/main/docs/{platform}.md#machine-lease-for-host-tools"
+        assert link in operators, platform
+    # The wrappers' hull machine is the default; podman-machine-default is only named to be stopped.
+    for leftover in ("`hull-ref-1+` / `hull-ref-1+`", "`hull-ref-1+` recommended", "or `podman-machine-default`"):
+        assert leftover not in README, leftover
+    assert "The machine is `podman-machine-default`" not in README
+    assert 'machine_lease.py" --machine "$machine" --' in BUILD_SH
+    assert "Enter-HullMachineLease $Machine" in BUILD_PS1

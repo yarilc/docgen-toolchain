@@ -1,8 +1,9 @@
 # Logic tests of build.ps1 (operator-kit spec: Windows build) on PowerShell 7
 # for Linux, run as a non-root user because build.sh refuses root.
 #
-# A fake podman.exe, first on PATH, records each call and answers like a
-# running Podman machine. Its "machine ssh" runs the command it receives with
+# A fake podman.exe, first on PATH, records each call and answers machine list,
+# inspect, start and stop from one state file per machine (FAKE_MACHINES), so
+# the machine lease of build.ps1 runs against it. Its "machine ssh" runs the command it receives with
 # bash, as the machine's login shell would, with a test CA bundle in place of
 # the machine's system bundle. The real build.sh then runs against a fake
 # podman that answers like a rootless engine. Windows PowerShell 5.1 and a real
@@ -24,11 +25,30 @@ $fakePodmanExe = @'
 #!/bin/sh
 # Fake podman.exe: records each call, then answers like a running Podman machine.
 printf 'call %s\n' "$*" >> "$FAKE_LOG"
+if [ -n "${CONTAINER_HOST:-}${CONTAINER_CONNECTION:-}${DOCKER_HOST:-}" ]; then
+    printf 'connection variables reached podman.exe\n' >> "$FAKE_LOG"
+fi
 case "$1 $2" in
+    'machine list')
+        sep=''
+        printf '['
+        for f in "$FAKE_MACHINES"/*; do
+            [ -e "$f" ] || continue
+            running=false
+            [ "$(cat "$f")" = running ] && running=true
+            printf '%s{"Name":"%s","Running":%s,"Starting":false}' "$sep" "$(basename "$f")" "$running"
+            sep=','
+        done
+        printf ']\n' ;;
     'machine inspect')
-        if [ "${FAKE_STATE:-running}" = missing ]; then echo 'Error: VM does not exist' >&2; exit 125; fi
-        printf '[{"Name":"%s","State":"%s"}]\n' "$3" "${FAKE_STATE:-running}" ;;
+        if [ ! -e "$FAKE_MACHINES/$3" ]; then echo 'Error: VM does not exist' >&2; exit 125; fi
+        printf '[{"Name":"%s","State":"%s","Rootful":%s}]\n' "$3" "$(cat "$FAKE_MACHINES/$3")" "${FAKE_ROOTFUL:-false}" ;;
+    'machine start')
+        echo running > "$FAKE_MACHINES/$3" ;;
+    'machine stop')
+        echo stopped > "$FAKE_MACHINES/$3" ;;
     'machine ssh')
+        if [ "$(cat "$FAKE_MACHINES/$3")" != running ]; then echo "machine $3 is not running" >&2; exit 125; fi
         printf 'arguments %s\n' "$#" >> "$FAKE_LOG"
         printf 'command %s\n' "$4" >> "$FAKE_LOG"
         if [ -n "${FAKE_SSH_STATUS:-}" ]; then exit "$FAKE_SSH_STATUS"; fi
@@ -78,9 +98,12 @@ function Initialize-Case {
     [IO.File]::WriteAllText($log, '')
     $ca = Join-Path $work 'machine-ca.pem'
     [IO.File]::WriteAllText($ca, "-----BEGIN CERTIFICATE-----`n-----END CERTIFICATE-----`n")
+    $machines = Join-Path $work 'machines'
+    [void](New-Item -ItemType Directory -Path $machines)
+    [IO.File]::WriteAllText((Join-Path $machines 'hull'), "running`n")
     return [pscustomobject]@{
         Work = $work; Bin = $bin; Log = $log; Ca = $ca; Recipes = (Join-Path $work 'recipes')
-        Script = (Join-Path $kit 'build.ps1')
+        Script = (Join-Path $kit 'build.ps1'); Machines = $machines; LocalAppData = (Join-Path $work 'localappdata')
     }
 }
 
@@ -88,7 +111,8 @@ function Invoke-Build($Case, [string[]]$Arguments, [hashtable]$Environment) {
     $saved = @{}
     $variables = @{
         PATH = ($Case.Bin + [IO.Path]::PathSeparator + $env:PATH); FAKE_LOG = $Case.Log; FAKE_IMAGE_ID = $imageId
-        FAKE_CA = $Case.Ca
+        FAKE_CA = $Case.Ca; FAKE_MACHINES = $Case.Machines; LOCALAPPDATA = $Case.LocalAppData
+        HULL_CORE_WINDOWS_MACHINE = $null; CONTAINER_HOST = 'tcp://127.0.0.1:9999'
     }
     foreach ($key in $Environment.Keys) { $variables[$key] = $Environment[$key] }
     foreach ($key in $variables.Keys) {
@@ -119,6 +143,16 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
     } finally {
         Remove-Item -Recurse -Force -LiteralPath $case.Work
     }
+}
+
+function Set-Machine($Case, [string]$Name, [string]$State) {
+    # A machine of the fake podman.exe: running or stopped; $null removes it.
+    $path = Join-Path $Case.Machines $Name
+    if ($null -eq $State) { Remove-Item -LiteralPath $path } else { [IO.File]::WriteAllText($path, $State + "`n") }
+}
+
+function Get-MachineState($Case, [string]$Name) {
+    return ([IO.File]::ReadAllText((Join-Path $Case.Machines $Name))).Trim()
 }
 
 function Get-Call($Result, [string]$Prefix) {
@@ -189,8 +223,10 @@ Test-Case 'runs build.sh in the machine and prints one Windows registration comm
     param($case)
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
     Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
-    Assert-True ((Get-Call $result 'call machine inspect podman-machine-default').Count -eq 1) 'the machine state was not checked'
-    Assert-True ((Get-Call $result 'call machine ssh podman-machine-default ').Count -eq 1) `
+    Assert-True ((Get-Call $result 'call machine list --format json').Count -eq 1) 'the machines were not listed'
+    Assert-True ((Get-Call $result 'call machine inspect hull').Count -eq 1) 'the machine was not inspected'
+    Assert-True ((Get-Call $result 'connection variables').Count -eq 0) 'connection variables reached podman.exe'
+    Assert-True ((Get-Call $result 'call machine ssh hull ').Count -eq 1) `
         ('no build through machine ssh: ' + ($result.Calls -join ' | '))
     Assert-True ((Get-Call $result 'arguments 4').Count -eq 1) 'the command did not reach machine ssh as one argument'
     $command = "command bash '" + $kit + "/build.sh' --recipe-dir '" + $case.Recipes + "' --no-register-hint"
@@ -268,6 +304,7 @@ Test-Case 'reports a failed build and prints no registration command' {
         $result.Output
     Assert-True ((Get-RegistrationLine $result).Count -eq 0) 'a registration command was printed'
     Assert-True (-not (Test-Path -LiteralPath $case.Recipes)) 'a recipe directory was created'
+    Assert-True ((Get-Call $result 'call machine stop hull').Count -eq 1) 'the lease was not left after the failure'
 }
 
 Test-Case 'reports an ssh that ends without rewriting the recipe' {
@@ -289,27 +326,80 @@ Test-Case 'reports a failed ssh' {
     Assert-True ($result.Output.Contains('the build in the Podman machine failed (exit code 255)')) $result.Output
 }
 
-Test-Case 'uses the machine named by -Machine' {
+Test-Case 'uses the machine named by -Machine over HULL_CORE_WINDOWS_MACHINE' {
     param($case)
-    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes, '-Machine', 'other') @{}
+    Set-Machine $case 'hull' 'stopped'
+    Set-Machine $case 'dev' 'stopped'
+    Set-Machine $case 'other' 'stopped'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{ HULL_CORE_WINDOWS_MACHINE = 'dev' }
+    Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
+    Assert-True ((Get-Call $result 'call machine ssh dev ').Count -eq 1) 'the build did not run in the machine of the variable'
+    [IO.File]::WriteAllText($case.Log, '')
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes, '-Machine', 'other') @{ HULL_CORE_WINDOWS_MACHINE = 'dev' }
     Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
     Assert-True ((Get-Call $result 'call machine inspect other').Count -eq 1) 'the named machine was not checked'
     Assert-True ((Get-Call $result 'call machine ssh other ').Count -eq 1) 'the build did not run in the named machine'
+    Assert-True ((Get-Call $result 'call machine ssh dev').Count -eq 0) 'the variable won over -Machine'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes, '-Machine', 'bad name') @{}
+    Assert-True ($result.Code -ne 0) 'an invalid machine name is accepted'
 }
 
-Test-Case 'refuses a stopped machine before building' {
+Test-Case 'starts a stopped machine for the build and stops it after' {
     param($case)
-    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{ FAKE_STATE = 'stopped' }
-    Assert-True ($result.Code -ne 0) 'a stopped machine is accepted'
-    Assert-True ($result.Output.Contains('is stopped; start it with Podman Desktop or podman machine start')) $result.Output
+    Set-Machine $case 'hull' 'stopped'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
+    Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
+    $order = @($result.Calls | Where-Object { $_.StartsWith('call machine ') } | ForEach-Object { (@($_ -split ' ') | Select-Object -First 4) -join ' ' })
+    $expected = 'call machine list --format|call machine inspect hull|call machine start hull|call machine ssh hull|call machine stop hull'
+    Assert-True (($order -join '|') -ceq $expected) ('machine calls: ' + ($order -join '|'))
+    Assert-True ((Get-MachineState $case 'hull') -ceq 'stopped') 'the machine was left running'
+    $sessions = [IO.Path]::Combine($case.LocalAppData, 'hull', 'machines', 'hull', 'sessions')
+    Assert-True (@([IO.Directory]::GetFiles($sessions, '*.lock')).Count -eq 0) 'a session file was left'
+}
+
+Test-Case 'keeps the machine running while another session holds the lease' {
+    param($case)
+    $sessions = [IO.Path]::Combine($case.LocalAppData, 'hull', 'machines', 'hull', 'sessions')
+    [void][IO.Directory]::CreateDirectory($sessions)
+    $held = New-Object IO.FileStream((Join-Path $sessions 'wrapper.lock'), [IO.FileMode]::CreateNew,
+        [IO.FileAccess]::ReadWrite, [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose)
+    try {
+        $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
+    } finally {
+        $held.Dispose()
+    }
+    Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
+    Assert-True ((Get-Call $result 'call machine start').Count -eq 0) 'a running machine was started'
+    Assert-True ((Get-Call $result 'call machine stop').Count -eq 0) 'the machine was stopped under a session'
+    Assert-True ((Get-MachineState $case 'hull') -ceq 'running') 'the machine was stopped'
+}
+
+Test-Case 'refuses while another Podman machine runs' {
+    param($case)
+    Set-Machine $case 'hull' 'stopped'
+    Set-Machine $case 'podman-machine-default' 'running'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
+    Assert-True ($result.Code -ne 0) 'another running machine is accepted'
+    Assert-True ($result.Output.Contains('another Podman machine (podman-machine-default) is running')) $result.Output
+    Assert-True ($result.Output.Contains('podman machine stop podman-machine-default')) $result.Output
+    Assert-True ((Get-Call $result 'call machine start').Count -eq 0) 'a machine was started'
     Assert-True ((Get-Call $result 'call machine ssh').Count -eq 0) 'build.sh ran'
+    Assert-True ((Get-Call $result 'call machine stop').Count -eq 0) 'a machine was stopped'
+    Assert-True ((Get-MachineState $case 'podman-machine-default') -ceq 'running') 'the other machine was stopped'
 }
 
-Test-Case 'refuses a missing machine before building' {
+Test-Case 'refuses a missing or rootful machine before building' {
     param($case)
-    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{ FAKE_STATE = 'missing' }
+    Set-Machine $case 'hull' $null
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
     Assert-True ($result.Code -ne 0) 'a missing machine is accepted'
-    Assert-True ($result.Output.Contains('is missing')) $result.Output
+    Assert-True ($result.Output.Contains('the Podman machine hull does not exist')) $result.Output
+    Assert-True ($result.Output.Contains('--hull-install')) $result.Output
+    Set-Machine $case 'hull' 'stopped'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{ FAKE_ROOTFUL = 'true' }
+    Assert-True ($result.Code -ne 0) 'a rootful machine is accepted'
+    Assert-True ($result.Output.Contains('must use rootless Podman')) $result.Output
+    Assert-True ((Get-Call $result 'call machine start').Count -eq 0) 'a rootful machine was started'
     Assert-True ((Get-Call $result 'call machine ssh').Count -eq 0) 'build.sh ran'
 }
 
