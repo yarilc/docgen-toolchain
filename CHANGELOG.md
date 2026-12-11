@@ -15,6 +15,10 @@ First stable release. Pinned components:
 - LibreOffice Writer (headless), Poppler and fonts
 - Python libraries from `image/requirements.lock` (hash-pinned)
 
+### Fixed
+
+- On Windows, `build.ps1` publishes each toolchain recipe with the read-only attribute, so `--hull-toolchain add` accepts it under default DrvFS permissions; a rebuild replaces a read-only recipe.
+
 ### Release process
 
 - Published as a GitHub Release with reproducible source archives, `SHA256SUMS` and build provenance attestations, gated by kit CI and the operator smoke record `release-smoke.json` (x86_64 and aarch64).

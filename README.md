@@ -208,6 +208,8 @@ Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
 hull-core --hull-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.0.0.json'
 ```
 
+On Windows the build sets the read-only attribute on each toolchain recipe it publishes, because the sandbox sees DrvFS files without it as group- and world-writable and refuses them; run the printed `--hull-toolchain add` command as is, without changing attributes or permissions. A rebuild replaces a read-only recipe and leaves the new one read-only; if the build fails, an existing recipe keeps its attribute.
+
 Do not run them from your home folder, which contains `%LOCALAPPDATA%`: the
 wrappers refuse a recipe inside the directory they run from. The printed
 commands enter the kit folder instead, or the kit's `tests` folder when the kit
