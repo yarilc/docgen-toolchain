@@ -18,8 +18,8 @@ the build writes the sandbox recipe for that image.
 
 | Target Linux architecture | Base OCI index | APT snapshot | Python lock | Status |
 | --- | --- | --- | --- | --- |
-| `x86_64` (`amd64`) | `ubuntu@sha256:562111b8...` (`linux/amd64`) | `20261125T000000Z` (`binary-amd64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
-| `aarch64` (`arm64`) | `ubuntu@sha256:562111b8...` (`linux/arm64/v8`) | `20261125T000000Z` (`binary-arm64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
+| `x86_64` (`amd64`) | `ubuntu@sha256:562111b8...` (`linux/amd64`) | `20261211T000000Z` (`binary-amd64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
+| `aarch64` (`arm64`) | `ubuntu@sha256:562111b8...` (`linux/arm64/v8`) | `20261211T000000Z` (`binary-arm64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
 
 > Before relying on a new kit version, run the smoke tests in
 > [Release risks and smoke tests](#release-risks-and-smoke-tests): the kit's
@@ -538,7 +538,7 @@ changes rewrites the same file.
    snapshot exists, and write it to `ARG SNAPSHOT`:
 
    ```bash
-   curl -fsSI https://snapshot.ubuntu.com/ubuntu/20261125T000000Z/dists/noble-updates/InRelease
+   curl -fsSI https://snapshot.ubuntu.com/ubuntu/20261211T000000Z/dists/noble-updates/InRelease
    ```
 
 3. Bump `VERSION`, then rebuild and check:

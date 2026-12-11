@@ -227,7 +227,7 @@ class BuildScript(unittest.TestCase):
     def test_containerfile_pins_multiarch_ubuntu_index(self):
         containerfile = (KIT / "Containerfile").read_text()
         self.assertIn(
-            "ARG BASE_DIGEST=sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b",
+            "ARG BASE_DIGEST=sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
             containerfile,
         )
 

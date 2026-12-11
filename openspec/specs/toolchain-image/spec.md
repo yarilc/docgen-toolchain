@@ -54,7 +54,7 @@ Every build of one kit version for a given architecture (`x86_64` or `aarch64`) 
 
 #### Scenario: Multi-arch base digest supports x86_64 and aarch64
 - **WHEN** a maintainer or operator inspects `Containerfile`
-- **THEN** `ARG BASE_DIGEST` pins the multi-arch Ubuntu 24.04 OCI index `sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b` covering both `linux/amd64` and `linux/arm64/v8`
+- **THEN** `ARG BASE_DIGEST` pins the multi-arch Ubuntu 24.04 OCI index `sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391` covering both `linux/amd64` and `linux/arm64/v8`
 
 #### Scenario: Altered wheel
 - **WHEN** a downloaded Python distribution does not match its hash in the lock file
