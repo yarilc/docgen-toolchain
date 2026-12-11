@@ -145,7 +145,7 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
     }
 }
 
-function Set-Machine($Case, [string]$Name, [string]$State) {
+function Write-MachineState($Case, [string]$Name, [string]$State) {
     # A machine of the fake podman.exe: running or stopped; $null removes it.
     $path = Join-Path $Case.Machines $Name
     if ($null -eq $State) { Remove-Item -LiteralPath $path } else { [IO.File]::WriteAllText($path, $State + "`n") }
@@ -328,9 +328,9 @@ Test-Case 'reports a failed ssh' {
 
 Test-Case 'uses the machine named by -Machine over HULL_CORE_WINDOWS_MACHINE' {
     param($case)
-    Set-Machine $case 'hull' 'stopped'
-    Set-Machine $case 'dev' 'stopped'
-    Set-Machine $case 'other' 'stopped'
+    Write-MachineState $case 'hull' 'stopped'
+    Write-MachineState $case 'dev' 'stopped'
+    Write-MachineState $case 'other' 'stopped'
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{ HULL_CORE_WINDOWS_MACHINE = 'dev' }
     Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
     Assert-True ((Get-Call $result 'call machine ssh dev ').Count -eq 1) 'the build did not run in the machine of the variable'
@@ -346,7 +346,7 @@ Test-Case 'uses the machine named by -Machine over HULL_CORE_WINDOWS_MACHINE' {
 
 Test-Case 'starts a stopped machine for the build and stops it after' {
     param($case)
-    Set-Machine $case 'hull' 'stopped'
+    Write-MachineState $case 'hull' 'stopped'
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
     Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
     $order = @($result.Calls | Where-Object { $_.StartsWith('call machine ') } | ForEach-Object { (@($_ -split ' ') | Select-Object -First 4) -join ' ' })
@@ -376,8 +376,8 @@ Test-Case 'keeps the machine running while another session holds the lease' {
 
 Test-Case 'refuses while another Podman machine runs' {
     param($case)
-    Set-Machine $case 'hull' 'stopped'
-    Set-Machine $case 'podman-machine-default' 'running'
+    Write-MachineState $case 'hull' 'stopped'
+    Write-MachineState $case 'podman-machine-default' 'running'
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
     Assert-True ($result.Code -ne 0) 'another running machine is accepted'
     Assert-True ($result.Output.Contains('another Podman machine (podman-machine-default) is running')) $result.Output
@@ -390,12 +390,12 @@ Test-Case 'refuses while another Podman machine runs' {
 
 Test-Case 'refuses a missing or rootful machine before building' {
     param($case)
-    Set-Machine $case 'hull' $null
+    Write-MachineState $case 'hull' $null
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
     Assert-True ($result.Code -ne 0) 'a missing machine is accepted'
     Assert-True ($result.Output.Contains('the Podman machine hull does not exist')) $result.Output
     Assert-True ($result.Output.Contains('--hull-install')) $result.Output
-    Set-Machine $case 'hull' 'stopped'
+    Write-MachineState $case 'hull' 'stopped'
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{ FAKE_ROOTFUL = 'true' }
     Assert-True ($result.Code -ne 0) 'a rootful machine is accepted'
     Assert-True ($result.Output.Contains('must use rootless Podman')) $result.Output

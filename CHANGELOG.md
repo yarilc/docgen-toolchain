@@ -14,3 +14,7 @@ First stable release. Pinned components:
 - Ubuntu 24.04 base image (digest-pinned) with packages from snapshot 20261211T000000Z
 - LibreOffice Writer (headless), Poppler and fonts
 - Python libraries from `image/requirements.lock` (hash-pinned)
+
+### Release process
+
+- Published as a GitHub Release with reproducible source archives, `SHA256SUMS` and build provenance attestations, gated by kit CI and the operator smoke record `release-smoke.json` (x86_64 and aarch64).

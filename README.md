@@ -591,3 +591,28 @@ Recording twice from the same image writes the same file. Review the diff of
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+## Releases
+
+Each kit version is published as a GitHub Release of
+[`yarilc/docgen-toolchain`](https://github.com/yarilc/docgen-toolchain/releases) with a source
+archive in two formats (`docgen-toolchain-vX.Y.Z.tar.gz` and `.zip`), `SHA256SUMS` and
+a build provenance attestation for each file. Download the archive and
+`SHA256SUMS`, then verify them before use:
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+gh attestation verify docgen-toolchain-vX.Y.Z.tar.gz --repo yarilc/docgen-toolchain
+```
+
+The archive holds the files an operator needs to build and register the
+toolchain; tests, planning files and CI configuration stay in the repository.
+
+Before a version is tagged, an operator runs the offline smoke tests
+(the session smoke test in [Release risks and smoke tests](#release-risks-and-smoke-tests)) in Hull sessions on x86_64 and on aarch64 and records both runs in
+`release-smoke.json`, committing only that file on the tested commit. The
+release workflow publishes nothing unless that record confirms the tagged
+version on both architectures with no other change since the tested commit.
+Mirror smoke tests are manual checks outside this gate. The shared release
+files come from hull-core; see its `docs/propagation.md`, section "Toolchain
+kits".

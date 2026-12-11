@@ -1,0 +1,1 @@
+{"name": "docgen-toolchain", "include": ["tools/machine_lease.py"], "unit": ["tests/test_reference_copy.py", "tests/host/test_build_sh.py", "tests/host/test_machine_lease.py", "tests/host/test_release.py"], "smoke": ["README.md#linux-or-wsl-host-with-a-sandbox-installation"]}
