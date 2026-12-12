@@ -148,7 +148,7 @@ function Test-Case([string]$Name, [scriptblock]$Body) {
 function Write-MachineState($Case, [string]$Name, [string]$State) {
     # A machine of the fake podman.exe: running or stopped; $null removes it.
     $path = Join-Path $Case.Machines $Name
-    if ($null -eq $State) { Remove-Item -LiteralPath $path } else { [IO.File]::WriteAllText($path, $State + "`n") }
+    if ([string]::IsNullOrEmpty($State)) { Remove-Item -LiteralPath $path } else { [IO.File]::WriteAllText($path, $State + "`n") }
 }
 
 function Get-MachineState($Case, [string]$Name) {
