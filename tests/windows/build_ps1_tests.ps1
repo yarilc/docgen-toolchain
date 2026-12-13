@@ -283,6 +283,21 @@ Test-Case 'passes kit and recipe paths with spaces and apostrophes unchanged' {
         $location[0]
 }
 
+Test-Case 'refuses a kit whose parent contains the recipe and that has no tests directory' {
+    param($case)
+    $copy = Join-Path $case.Work 'docgen-toolchain-v1.0.0'
+    Copy-Kit $copy
+    Remove-Item -LiteralPath (Join-Path $copy 'tests') -Recurse -Force
+    $case.Script = Join-Path $copy 'build.ps1'
+    $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
+    Assert-True ($result.Code -ne 0) 'a kit without tests directory was accepted'
+    $expected = 'the kit has no tests directory (' + (Join-Path $copy 'tests') + '); move the kit into a subdirectory such as C:\Kits\ and run the build again'
+    Assert-True ($result.Output.Contains($expected)) ('missing relocation guidance: ' + $result.Output)
+    Assert-True ((Get-Call $result 'podman build ').Count -eq 0) 'the image was built'
+    Assert-True ((Get-RegistrationLine $result).Count -eq 0) 'a registration command was printed'
+    Assert-True (-not (Test-Path -LiteralPath $case.Recipes)) 'a recipe directory was created'
+}
+
 Test-Case 'enters the kit when its parent does not contain the recipe' {
     param($case)
     $copy = Join-Path (Join-Path $case.Work 'kits') 'docgen-toolchain'

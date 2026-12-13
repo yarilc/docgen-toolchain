@@ -43,8 +43,8 @@ sandbox toolchain library. Every sandbox wrapper shares that library.
 **Keep the kit and the recipes outside every sandbox workspace.**
 - The build runs on the host with network access. If an agent could edit the
   kit, a session could change what the host downloads and runs.
-- The sandbox refuses a recipe file inside a session's writable mounts. Clone
-  the kit next to your projects, not inside one.
+- The sandbox refuses a recipe file inside a session's writable mounts. Keep
+  the kit in a kit directory next to your projects, not inside one.
 - The build writes the recipe to your configuration directory, never inside
   the kit.
 
@@ -69,6 +69,16 @@ The printed `--hull-toolchain add` then starts and stops `hull` again on its
 own. If you close the terminal or console during a build, `hull` may stay
 running until the next wrapper session or build ends.
 
+### Releases
+
+Install the kit from its [GitHub Releases](https://github.com/yarilc/docgen-toolchain/releases), not from a clone: `main` can hold changes that no release has smoke-tested yet. Each release publishes the kit in two formats, `docgen-toolchain-vX.Y.Z.tar.gz` and `docgen-toolchain-vX.Y.Z.zip`, with `SHA256SUMS` and a build provenance attestation for each archive. The archive holds everything the operator steps below use; tests, planning files and CI configuration stay in the repository.
+
+The steps below install version `1.0.0`, the version of this README. Before you run the archive's files, verify both:
+- **Checksum:** detects a damaged or incomplete download.
+- **Attestation:** `gh attestation verify` checks, with the [GitHub CLI](https://cli.github.com/), that the archive was built by this repository's release workflow. If you cannot install the GitHub CLI, the checksum alone still detects a damaged download, but it does not prove where the archive came from.
+
+Each archive extracts into its own versioned directory, such as `docgen-toolchain-v1.0.0/`. Extract it under a kit directory such as `~/kits/` or `C:\Kits\`, never directly in your home directory: `build.sh` and `build.ps1` stop there and ask you to move the kit into a subdirectory.
+
 ### Linux and WSL
 
 Use this workflow on a native Linux host (`x86_64` or `aarch64`) or inside a
@@ -86,7 +96,7 @@ Prerequisites:
   and Docker Hub, during the build only;
 - about 1 GB of disk for each image version;
 - a sandbox wrapper installed with `--hull-setup`;
-- on standalone WSL2, keep the kit clone, the recipe directory and your test
+- on standalone WSL2, keep the kit, the recipe directory and your test
   workspaces on the native WSL2 Linux filesystem (`~/...`, `~/.config/...`)
   rather than under `/mnt/c` (`drvfs`): `drvfs` is slower, ignores Unix
   permission bits, and risks CRLF line-ending conversion from Windows tools.
@@ -98,9 +108,24 @@ directory (labeled `container_file_t:s0` on SELinux-enforcing hosts) and
 removes it immediately after `podman build`, so custom CA bundles under `$HOME`
 work on SELinux-enforcing hosts without modifying or relabeling your file.
 
+#### Install from a release
+
+Download the release into `~/kits`, verify it and extract it:
+
 ```bash
-git clone https://github.com/yarilc/docgen-toolchain.git ~/kits/docgen-toolchain
-cd ~/kits/docgen-toolchain
+mkdir -p ~/kits && cd ~/kits
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/docgen-toolchain-v1.0.0.tar.gz
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/SHA256SUMS
+grep ' docgen-toolchain-v1.0.0.tar.gz$' SHA256SUMS | sha256sum -c -
+gh attestation verify docgen-toolchain-v1.0.0.tar.gz --repo yarilc/docgen-toolchain \
+  --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
+tar -xzf docgen-toolchain-v1.0.0.tar.gz
+```
+
+Then build from the extracted directory:
+
+```bash
+cd ~/kits/docgen-toolchain-v1.0.0
 ./build.sh                                  # or: ./build.sh --ca-bundle /path/to/corporate-ca.pem
 ```
 
@@ -111,18 +136,17 @@ the sandbox looks for it. When it finishes, it prints
 the recipe path, by default
 `${XDG_CONFIG_HOME:-~/.config}/docgen-toolchain/docgen-<version>.json` (choose
 another directory outside the kit with `--recipe-dir DIR`), and the
-registration command. Run that command as printed. For the clone above it
+registration command. Run that command as printed. For the kit above it
 reads:
 
 ```bash
-cd /home/me/kits/docgen-toolchain && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-1.0.0.json
+cd /home/me/kits/docgen-toolchain-v1.0.0 && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-1.0.0.json
 ```
 
 Do not run it from `~`: `--hull-toolchain add` refuses a recipe inside the
 directory it runs from (or inside that directory's parent, when setup saved the
 worktree scope), and the recipe directory is inside your home directory. The
-printed command enters the kit directory instead, or the kit's `tests`
-directory when the kit sits directly in your home directory.
+printed command enters the kit directory instead.
 
 Any wrapper works: `hull-core`, `hull-amber`, `hull-cobalt`,
 `hull-jade`, `hull-opal`, `hull-quartz` or `hull-slate`. They share
@@ -139,14 +163,17 @@ hull-core --hull-toolchain verify docgen   # run selftest again
 hull-core --hull-toolchain remove docgen   # remove it and its image
 ```
 
-- **Upgrading.** Update the kit (`git pull`), run `./build.sh` again, and
-  register the new recipe, `docgen-<new version>.json`. The toolchain keeps
+- **Upgrading.** Install the new release next to the current one, as above,
+  for example into `~/kits/docgen-toolchain-vX.Y.Z/` or `C:\Kits\docgen-toolchain-vX.Y.Z\`, run its
+  `./build.sh` or `.\build.ps1`, and register the new recipe,
+  `docgen-<new version>.json`. Keep the previous directory until you no
+  longer need to roll back, then delete it with its archive. The toolchain keeps
   its name, so the new version replaces the old one. Replacing or removing it
   deletes the old image from the library. The sandbox refuses that while any
   session with a container engine is running, so close those sessions first.
 - **Rolling back.** Register the previous version's recipe again. If you
-  removed its image from Podman, check out that kit version and build it
-  again.
+  removed its image from Podman, run the build again in the previous
+  version's directory, then its printed command.
 - **Cleaning up old images.** The library keeps its own copy of each image.
   After registering a new version, you can remove the old one from your
   Podman storage with `podman rmi localhost/docgen:<old version>`.
@@ -179,13 +206,31 @@ podman machine set --import-native-ca
 podman machine start
 ```
 
-Clone the kit with LF line endings (the repository's `.gitattributes` keeps
-them LF even with `core.autocrlf=true`), into a folder outside every project.
-Then build from PowerShell:
+#### Install from a release
+
+From PowerShell, download the release into `C:\Kits`, outside every project, compare the archive with its `SHA256SUMS` line, verify its attestation and extract it. The archive holds the kit's files with LF line endings, and `Expand-Archive` keeps them:
 
 ```powershell
-git clone https://github.com/yarilc/docgen-toolchain.git C:\Kits\docgen-toolchain
-cd C:\Kits\docgen-toolchain
+New-Item -ItemType Directory -Force -Path C:\Kits | Out-Null
+Set-Location -LiteralPath C:\Kits
+Invoke-WebRequest -UseBasicParsing -OutFile docgen-toolchain-v1.0.0.zip -Uri https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/docgen-toolchain-v1.0.0.zip
+Invoke-WebRequest -UseBasicParsing -OutFile SHA256SUMS -Uri https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/SHA256SUMS
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath docgen-toolchain-v1.0.0.zip).Hash.ToLowerInvariant()
+if (-not (Get-Content -LiteralPath SHA256SUMS | Where-Object { $_ -eq "$hash  docgen-toolchain-v1.0.0.zip" })) { throw 'docgen-toolchain-v1.0.0.zip does not match SHA256SUMS' }
+gh attestation verify docgen-toolchain-v1.0.0.zip --repo yarilc/docgen-toolchain --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
+Expand-Archive -LiteralPath docgen-toolchain-v1.0.0.zip -DestinationPath C:\Kits
+```
+
+If you downloaded the archive with a browser instead, Windows marks the extracted scripts as downloaded from the internet and `RemoteSigned` refuses to run them. After verifying the archive, unblock them once:
+
+```powershell
+Get-ChildItem -LiteralPath C:\Kits\docgen-toolchain-v1.0.0 -Recurse | Unblock-File
+```
+
+Then build from PowerShell in the extracted directory:
+
+```powershell
+Set-Location -LiteralPath C:\Kits\docgen-toolchain-v1.0.0
 .\build.ps1
 ```
 
@@ -201,10 +246,10 @@ directory that is not on a drive letter.
 
 The build writes the recipe to `%LOCALAPPDATA%\docgen-toolchain\`, or to
 `-RecipeDir`, and prints the registration commands with Windows paths. Run both
-lines as printed. For the clone above they read:
+lines as printed. For the kit above they read:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
+Set-Location -LiteralPath 'C:\Kits\docgen-toolchain-v1.0.0'
 hull-core --hull-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.0.0.json'
 ```
 
@@ -212,8 +257,7 @@ On Windows the build sets the read-only attribute on each toolchain recipe it pu
 
 Do not run them from your home folder, which contains `%LOCALAPPDATA%`: the
 wrappers refuse a recipe inside the directory they run from. The printed
-commands enter the kit folder instead, or the kit's `tests` folder when the kit
-sits directly in your home folder.
+commands enter the kit folder instead.
 
 Listing, verifying, upgrading, rolling back and removing work as on Linux,
 from PowerShell.
@@ -223,7 +267,7 @@ the machine's images are gone. Run `--hull-setup` again for the sandbox,
 then `.\build.ps1` and the printed `add` command.
 
 A kit file converted to CRLF fails the build and names the file. Restore the
-LF line endings, for example by cloning again.
+LF line endings, for example by extracting the release archive again.
 
 ### macOS (Apple Silicon Podman Machine)
 
@@ -235,20 +279,33 @@ Prerequisites:
   `--hull-install` / `--hull-setup` creates; `hull` may be stopped, but
   `podman-machine-default` and any other machine must be stopped;
 - Python 3 on macOS (also required by the sandbox wrapper);
-- keep this checkout and `--recipe-dir` under a host path shared with the
+- keep the kit and `--recipe-dir` under a host path shared with the
   Podman Machine at the same absolute path (such as
-  `~/kits/docgen-toolchain` and the default `~/.config/docgen-toolchain`, or an
+  `~/kits/docgen-toolchain-v1.0.0` and the default `~/.config/docgen-toolchain`, or an
   explicitly shared `--volume`), outside every sandbox workspace;
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`,
   and Docker Hub from the Podman Machine during the build (behind a
   TLS-intercepting proxy, import your CA into the Podman Machine and enable
   host CA trust in `--hull-setup`, or pass `--ca-bundle` on a shared path).
 
-From a native macOS terminal:
+#### Install from a release
+
+From a native macOS terminal, download the release into `~/kits`, verify it and extract it (macOS uses `shasum -a 256` for the checksum):
 
 ```bash
-git clone https://github.com/yarilc/docgen-toolchain.git ~/kits/docgen-toolchain
-cd ~/kits/docgen-toolchain
+mkdir -p ~/kits && cd ~/kits
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/docgen-toolchain-v1.0.0.tar.gz
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/SHA256SUMS
+grep ' docgen-toolchain-v1.0.0.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+gh attestation verify docgen-toolchain-v1.0.0.tar.gz --repo yarilc/docgen-toolchain \
+  --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
+tar -xzf docgen-toolchain-v1.0.0.tar.gz
+```
+
+Then build from the extracted directory:
+
+```bash
+cd ~/kits/docgen-toolchain-v1.0.0
 ./build.sh
 ```
 
@@ -284,14 +341,14 @@ check fails in the real engine, for example because of the session's budgets
 or security policy.
 
 On a native Linux host or inside a standalone WSL2 Linux distribution (with the
-kit clone, recipe directory and test project directory on the native Linux
+kit, recipe directory and test project directory on the native Linux
 filesystem, for example under `~/`), run on the host and then in a new offline
 session started from that test project directory:
 
 ```bash
 ./build.sh
-# the registration command that build.sh printed, for a kit cloned in ~/kits:
-cd ~/kits/docgen-toolchain && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+# the registration command that build.sh printed, for a kit extracted in ~/kits:
+cd ~/kits/docgen-toolchain-v1.0.0 && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
@@ -332,8 +389,8 @@ from a project on a Windows drive:
 .\build.ps1 -RecipeDir "$env:TEMP\docgen smoke's recipes"
 Get-ChildItem "$env:TEMP\docgen smoke's recipes"; Remove-Item -Recurse "$env:TEMP\docgen smoke's recipes"
 podman machine start hull; podman machine ssh hull false; $LASTEXITCODE; podman machine stop hull
-# the two lines that the first .\build.ps1 printed, for a kit cloned in C:\Kits:
-Set-Location -LiteralPath 'C:\Kits\docgen-toolchain'
+# the two lines that the first .\build.ps1 printed, for a kit extracted in C:\Kits:
+Set-Location -LiteralPath 'C:\Kits\docgen-toolchain-v1.0.0'
 hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
 ```
 
@@ -356,13 +413,13 @@ hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.
   or SELinux `Enforcing` on Fedora CoreOS can interfere with host-mounted CA
   staging or toolchain verification.
 
-From a native macOS terminal in a shared checkout (`~/kits/docgen-toolchain`),
+From a native macOS terminal in the shared kit directory (`~/kits/docgen-toolchain-v1.0.0`),
 then in a new offline session started from a shared test project directory:
 
 ```bash
 ./build.sh
-# the registration command that build.sh printed, for a kit cloned in ~/kits:
-cd ~/kits/docgen-toolchain && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+# the registration command that build.sh printed, for a kit extracted in ~/kits:
+cd ~/kits/docgen-toolchain-v1.0.0 && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
@@ -473,10 +530,22 @@ The PDF and the DOCX always agree with each other. If someone updates the
 table of contents in Word, Word recomputes it with its own layout, and a
 number can change.
 
-## Maintainers
+## Maintainers: working from a clone
 
-Make targets, run from the kit's root on a native Linux host or inside a
-standalone WSL2 Linux distribution with rootless Podman (keep the checkout on
+Kit maintainers work from a clone of `main`, which can hold unreleased changes:
+
+```bash
+git clone https://github.com/yarilc/docgen-toolchain.git ~/kits/docgen-toolchain
+cd ~/kits/docgen-toolchain
+```
+
+Update the clone with `git pull`. The repository's `.gitattributes` keeps the
+kit's files LF even with `core.autocrlf=true`. The build prints a registration
+command that enters the kit's `tests` directory when a clone sits directly in
+your home directory.
+
+Make targets, run from the clone's root on a native Linux host or inside a
+standalone WSL2 Linux distribution with rootless Podman (keep the clone on
 the native WSL2 Linux filesystem rather than `/mnt/c`):
 
 | Target | Purpose |
@@ -589,25 +658,11 @@ make image test               # the image contains expected.json: rebuild, then 
 Recording twice from the same image writes the same file. Review the diff of
 `expected.json` before committing: it shows each heading that moved.
 
-## License
+### Releasing
 
-MIT; see [LICENSE](LICENSE).
-
-## Releases
-
-Each kit version is published as a GitHub Release of
-[`yarilc/docgen-toolchain`](https://github.com/yarilc/docgen-toolchain/releases) with a source
-archive in two formats (`docgen-toolchain-vX.Y.Z.tar.gz` and `.zip`), `SHA256SUMS` and
-a build provenance attestation for each file. Download the archive and
-`SHA256SUMS`, then verify them before use:
-
-```bash
-sha256sum -c --ignore-missing SHA256SUMS
-gh attestation verify docgen-toolchain-vX.Y.Z.tar.gz --repo yarilc/docgen-toolchain
-```
-
-The archive holds the files an operator needs to build and register the
-toolchain; tests, planning files and CI configuration stay in the repository.
+A release bumps `VERSION` and updates this README's release names, download
+paths and printed examples to the new version in the same commit: the release
+packaging refuses a README that names another version.
 
 Before a version is tagged, an operator runs the offline smoke tests
 (the session smoke test in [Release risks and smoke tests](#release-risks-and-smoke-tests)) in Hull sessions on x86_64 and on aarch64 and records both runs in
@@ -617,3 +672,7 @@ version on both architectures with no other change since the tested commit.
 Mirror smoke tests are manual checks outside this gate. The shared release
 files come from hull-core; see its `docs/propagation.md`, section "Toolchain
 kits".
+
+## License
+
+MIT; see [LICENSE](LICENSE).

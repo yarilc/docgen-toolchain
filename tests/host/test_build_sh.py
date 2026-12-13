@@ -379,6 +379,19 @@ class BuildScript(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(registration(result.stdout)[0], kit / "tests")
 
+    def test_kit_in_the_home_directory_without_tests_is_refused(self):
+        kit = self.copy_kit(f"docgen-toolchain-v{VERSION}")
+        shutil.rmtree(kit / "tests")
+        result = self.run_build(kit=kit)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            f"the kit has no tests directory ({kit / 'tests'}); move the kit into a subdirectory such as ~/kits/ "
+            "and run the build again",
+            result.stderr,
+        )
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(sorted(path.name for path in (self.directory / "home").iterdir()), [kit.name])
+
     @unittest.skipUnless(os.environ.get("HULL_REFERENCE_CHECKOUT"), "HULL_REFERENCE_CHECKOUT names no hull-core checkout")
     def test_printed_command_passes_the_wrappers_location_check(self):
         for relative in ("kits/docgen-toolchain", "docgen-toolchain"):

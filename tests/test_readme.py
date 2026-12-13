@@ -54,7 +54,7 @@ def test_linux_section_gives_build_sh_default_and_registration():
     assert "recipe=$recipe_dir/docgen-$version.json" in BUILD_SH
     assert "`${XDG_CONFIG_HOME:-~/.config}/docgen-toolchain/docgen-<version>.json`" in LINUX
     assert "cd %q && hull-core --hull-toolchain add %q" in BUILD_SH
-    printed = f"cd /home/me/kits/docgen-toolchain && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-{VERSION}.json"
+    printed = f"cd /home/me/kits/docgen-toolchain-v{VERSION} && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-{VERSION}.json"
     assert printed in LINUX
     assert "Do not run it from `~`" in LINUX
 
@@ -103,7 +103,7 @@ def test_windows_section_gives_build_ps1_defaults_and_registration():
     printed = r"hull-core --hull-toolchain add '[^']*\\docgen-toolchain\\docgen-"
     assert re.search(printed + re.escape(VERSION) + r"\.json'", WINDOWS)
     assert """'  Set-Location -LiteralPath ''' + $registerDir.Replace("'", "''") + ''''""" in BUILD_PS1
-    assert "Set-Location -LiteralPath 'C:\\Kits\\docgen-toolchain'" in WINDOWS
+    assert f"Set-Location -LiteralPath 'C:\\Kits\\docgen-toolchain-v{VERSION}'" in WINDOWS
     assert "Do not run them from your home folder" in WINDOWS
 
 
@@ -151,3 +151,52 @@ def test_operators_section_explains_the_hull_machine_lease():
     assert "The machine is `podman-machine-default`" not in README
     assert 'machine_lease.py" --machine "$machine" --' in BUILD_SH
     assert "Enter-HullMachineLease $Machine" in BUILD_PS1
+
+
+def test_operator_sections_install_the_release_of_version():
+    kit = "docgen-toolchain"
+    operator, heading, maintainers = README.partition("\n## Maintainers: working from a clone\n")
+    assert heading, "missing maintainer section"
+    for repo_only in ("git clone", "git pull", "tests/", "tests\\", "this checkout", "make test", "tools/lock.sh"):
+        assert repo_only not in operator, repo_only
+    assert f"git clone https://github.com/yarilc/{kit}.git" in maintainers
+    assert "git pull" in maintainers
+    download = f"https://github.com/yarilc/{kit}/releases/download/v{VERSION}/"
+    attestation = f"--signer-workflow yarilc/{kit}/.github/workflows/release.yml"
+    sections = {
+        "linux": (
+            LINUX,
+            f"{download}{kit}-v{VERSION}.tar.gz",
+            f"grep ' {kit}-v{VERSION}.tar.gz$' SHA256SUMS | sha256sum -c -",
+            f"tar -xzf {kit}-v{VERSION}.tar.gz",
+            f"cd ~/kits/{kit}-v{VERSION}",
+        ),
+        "windows": (
+            WINDOWS,
+            f"{download}{kit}-v{VERSION}.zip",
+            "Get-FileHash",
+            "Unblock-File",
+            f"Expand-Archive -LiteralPath {kit}-v{VERSION}.zip -DestinationPath C:\\Kits",
+            f"Set-Location -LiteralPath C:\\Kits\\{kit}-v{VERSION}",
+        ),
+        "macos": (
+            MACOS,
+            f"{download}{kit}-v{VERSION}.tar.gz",
+            f"grep ' {kit}-v{VERSION}.tar.gz$' SHA256SUMS | shasum -a 256 -c -",
+            f"cd ~/kits/{kit}-v{VERSION}",
+        ),
+    }
+    for name, (text, *expected) in sections.items():
+        for item in (
+            "#### Install from a release",
+            f"{download}SHA256SUMS",
+            "gh attestation verify",
+            attestation,
+            *expected,
+        ):
+            assert item in text, (name, item)
+    assert "does not prove where the archive came from" in operator
+    assert f"cd ~/kits/{kit}-v{VERSION} && hull-core --hull-toolchain add" in RELEASE
+    assert f"Set-Location -LiteralPath 'C:\\Kits\\{kit}-v{VERSION}'" in RELEASE
+    # The operator-kit spec's upgrade warning stays with the release upgrade.
+    assert "close those sessions first" in LINUX
