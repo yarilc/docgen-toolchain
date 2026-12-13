@@ -193,7 +193,7 @@ class BuildScript(unittest.TestCase):
     def copy_kit(self, relative):
         """A copy of the kit at a path relative to the temporary home directory."""
         copy = self.directory / "home" / relative
-        shutil.copytree(KIT, copy, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
+        shutil.copytree(KIT, copy, symlinks=True, ignore=shutil.ignore_patterns(".git", "__pycache__", ".pytest_cache"))
         return copy
 
     def test_builds_and_writes_the_recipe_with_the_built_id(self):
