@@ -38,7 +38,6 @@ def test_linux_section_names_every_build_sh_operator_option():
 
 def test_macos_section_covers_model_b_workflow():
     for expected in (
-        "hull-ref-1+",
         "--machine",
         "HULL_CORE_MACOS_MACHINE",
         "`hull`",
@@ -146,8 +145,9 @@ def test_operators_section_explains_the_hull_machine_lease():
         link = f"https://github.com/yarilc/hull-core/blob/main/docs/{platform}.md#machine-lease-for-host-tools"
         assert link in operators, platform
     # The wrappers' hull machine is the default; podman-machine-default is only named to be stopped.
-    for leftover in ("`hull-ref-1+` / `hull-ref-1+`", "`hull-ref-1+` recommended", "or `podman-machine-default`"):
+    for leftover in ("hull-ref-", "or `podman-machine-default`"):
         assert leftover not in README, leftover
+    assert "`hull-opal`" in README
     assert "The machine is `podman-machine-default`" not in README
     assert 'machine_lease.py" --machine "$machine" --' in BUILD_SH
     assert "Enter-HullMachineLease $Machine" in BUILD_PS1

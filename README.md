@@ -124,8 +124,8 @@ worktree scope), and the recipe directory is inside your home directory. The
 printed command enters the kit directory instead, or the kit's `tests`
 directory when the kit sits directly in your home directory.
 
-Any wrapper works: `hull-core`, `hull-amber`, `hull-jade`,
-`hull-slate`, `hull-quartz` or `hull-cobalt`. They share
+Any wrapper works: `hull-core`, `hull-amber`, `hull-cobalt`,
+`hull-jade`, `hull-opal`, `hull-quartz` or `hull-slate`. They share
 the library. `add` copies the image into the library's image store, runs
 `selftest` in it without network, and lists `docgen` in
 `/toolchains/toolchains.md` for agents. Sessions started afterwards get a
@@ -228,7 +228,7 @@ LF line endings, for example by cloning again.
 ### macOS (Apple Silicon Podman Machine)
 
 Use this workflow from a native macOS terminal (`zsh` or `bash`) on Apple
-Silicon (`arm64` / `aarch64`) with a `hull-ref-1+` managed sandbox command.
+Silicon (`arm64` / `aarch64`) with a managed sandbox command.
 
 Prerequisites:
 - the dedicated rootless `hull` Podman Machine that a hull wrapper's
@@ -354,8 +354,7 @@ hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.
 - LibreOffice `aarch64` layout or font rasterization can differ slightly from
   the `x86_64` reference page breaks recorded in `image/selftest/expected.json`,
   or SELinux `Enforcing` on Fedora CoreOS can interfere with host-mounted CA
-  staging or toolchain verification if the sandbox wrapper is older than
-  `hull-ref-1`.
+  staging or toolchain verification.
 
 From a native macOS terminal in a shared checkout (`~/kits/docgen-toolchain`),
 then in a new offline session started from a shared test project directory:
