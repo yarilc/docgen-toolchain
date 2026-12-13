@@ -11,4 +11,4 @@
 ## 3. Verification
 - [x] 3.1 Validate OpenSpec change strictly (`openspec validate add-aarch64-selinux-and-macos-support --strict`).
 - [x] 3.2 Run `tests/host/test_build_sh.py` (with `SANDBOX_CHECKOUT=/sandbox`), `pytest tests/test_readme.py`, `ruff check image tests`, `ruff format --check image tests` in `localhost/docgen:1.0.0`, ShellCheck 0.11.0 on `build.sh tools/*.sh`, and `git diff --check`.
-- [ ] 3.3 Follow-up after closure: run `tests/windows/build_ps1_tests.ps1` with `pwsh` and run live `./build.sh` + `selftest` on a real Apple Silicon macOS Podman Machine (`Enforcing` SELinux) to confirm LibreOffice `aarch64` pagination matches `image/selftest/expected.json`.
+- [x] 3.3 Follow-up after closure: run `tests/windows/build_ps1_tests.ps1` with `pwsh` and run live `./build.sh` + `selftest` on a real Apple Silicon macOS Podman Machine (`Enforcing` SELinux) to confirm LibreOffice `aarch64` pagination matches `image/selftest/expected.json`. (closed 2026-12-13: superseded by the v1.0.0 release smoke runs on macOS Apple Silicon and Windows 11 x86_64)
