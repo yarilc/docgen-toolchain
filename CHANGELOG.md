@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Updated the pinned Ubuntu 24.04 base image from `sha256:168a88cc61bd...` to `sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18` and the Ubuntu archive snapshot from `20261211T000000Z` to `20261220T000000Z` (Ubuntu security updates including glibc, tar, GCC, shadow, Perl, curl, Kerberos and OpenEXR).
+- Updated locked Python packages in `image/requirements.lock`: `pypdf` from `7.3.1` to `7.4.2`, and `ruff` from `0.17.7` to `0.17.8`.
+- Updated the `tools/lock.sh` lock generator image (`ghcr.io/astral-sh/uv`) from `0.13.10-python3.12-trixie-slim` (`sha256:a3fdff607889...`) to `0.14.0-python3.12-trixie-slim` (`sha256:fd279291e8bc9a27f105c097ecb4827625ef874b142a214bad13304dbeaaab91`).
 - The README installs, upgrades and rolls back the kit from its verified GitHub Release, extracted under `~/kits/` or `C:\Kits\`, instead of a clone of `main`. Cloning, smoke tests and host unit tests moved to the section "Maintainers: working from a clone".
 - When the kit has no `tests/` directory to register from, `build.sh` and `build.ps1` now tell the operator to move the kit into a subdirectory such as `~/kits/` or `C:\Kits\`, instead of cloning it again.
 - The release packaging (hull-core `kit-ref-4`) refuses a README whose release archive names or download paths name another version than `VERSION`, or that names no archive of `VERSION`.
