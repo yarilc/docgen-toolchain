@@ -74,3 +74,42 @@ log.
   `b70dd3c4c010`).
 - Candidate `v1.1.0` packaging and operator smokes on `x86_64` and `aarch64`
   when the user starts the next kit release.
+
+## Release v1.1.0 candidate (2026-12-21)
+
+Release candidate preparation on branch `prepare-v1.1.0` (edit commit
+`584bd7e`). The previous pin refresh on `main` (`2027bb1ebaa4`) passed hosted
+GitHub Actions `ci.yml` (`verify`, run `50848490657`, attempt 1), including
+`tests/windows/build_ps1_tests.ps1`.
+
+### Changes
+
+- Bumped `VERSION` from `1.0.0` to `1.1.0`, promoted `## [Unreleased]` in
+  `CHANGELOG.md` to `## [1.1.0] - 2026-12-21` with pinned components, and
+  updated `README.md` and `tests/windows/build_ps1_tests.ps1` (`docgen-toolchain-v1.1.0`).
+- Left `release-smoke.json` unchanged pending operator smoke runs on `x86_64`
+  and `aarch64` against the merged candidate commit.
+
+### Verification
+
+Host unit tests and metadata/packaging checks ran in `Gemini Hydrogen`
+subagents from prepared scripts with separate scratch directories and logs;
+every result was verified directly against its log.
+
+| Check | Result |
+| --- | --- |
+| `package_kit.py --check-version`, `--check-tag v1.1.0`, `--extract-notes 1.1.0`, `--report-smoke` | Pass (`docgen-toolchain 1.1.0`, `v1.1.0`; `--report-smoke` notes `release-smoke.json` does not yet record `1.1.0`) |
+| Reproducible packaging dry-run (`v1.1.0` x2 + `sha256sum -c` + `cmp SHA256SUMS`, 27 files) | Pass |
+| Host unit tests (`test_build_sh.py` 19 with `DOCGEN_TEST_TMPDIR`, `test_machine_lease.py` 20, `test_release.py` 1, `test_reference_copy.py` 2) | Pass: 42 tests, OK (0 skipped) |
+| `pytest -v tests/test_readme.py` (offline in `localhost/docgen:1.0.0`) | Pass: 15 passed, 0 failed |
+| PSScriptAnalyzer 1.25.0 (warning/error) on `build.ps1` and `tests/windows/build_ps1_tests.ps1` | Pass: 0 findings |
+| `openspec validate --all --strict`, `legacy-names.py`, CRLF check, `git diff --check`, `privacy.py` | Pass |
+
+### Follow-up
+
+- Merged locally into `main`, awaiting push and hosted CI `verify` (including
+  `tests/windows/build_ps1_tests.ps1`) on the candidate commit.
+- Operator smoke runs on `x86_64` and `aarch64`
+  (`README.md#linux-or-wsl-host-with-a-sandbox-installation` with
+  `localhost/docgen:1.1.0` under Hull `v1.2.0`), then record only
+  `release-smoke.json`, push, verify CI, and tag `v1.1.0`.
