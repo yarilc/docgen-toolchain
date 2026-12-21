@@ -1,22 +1,22 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "runs": [
     {
       "arch": "x86_64",
-      "commit": "6867f0b2d8ecbfe366bea119b54e971b956d6e1c",
-      "date": "2026-12-13",
+      "commit": "2bd504a7f0c1a84a16da9026b2f52c735ea60a52",
+      "date": "2026-12-21",
       "operator": "yarilc",
-      "host": "Windows 11 x86_64, Podman machine",
+      "host": "Windows 11 x86_64 with WSL, Podman Machine",
       "tests": {
         "README.md#linux-or-wsl-host-with-a-sandbox-installation": "pass"
       }
     },
     {
       "arch": "aarch64",
-      "commit": "2f958905a510215c167257ea28cdc856b31e5809",
-      "date": "2026-12-13",
+      "commit": "2bd504a7f0c1a84a16da9026b2f52c735ea60a52",
+      "date": "2026-12-21",
       "operator": "yarilc",
-      "host": "r2m6 (macOS Apple Silicon, Podman machine)",
+      "host": "Apple Silicon macOS, Podman Machine",
       "tests": {
         "README.md#linux-or-wsl-host-with-a-sandbox-installation": "pass"
       }
