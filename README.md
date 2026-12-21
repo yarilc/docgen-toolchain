@@ -18,8 +18,8 @@ the build writes the sandbox recipe for that image.
 
 | Target Linux architecture | Base OCI index | APT snapshot | Python lock | Status |
 | --- | --- | --- | --- | --- |
-| `x86_64` (`amd64`) | `ubuntu@sha256:b70dd3c4...` (`linux/amd64`) | `20261220T000000Z` (`binary-amd64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
-| `aarch64` (`arm64`) | `ubuntu@sha256:b70dd3c4...` (`linux/arm64/v8`) | `20261220T000000Z` (`binary-arm64`) | `image/requirements.lock` | Reviewed and pinned (`1.0.0`) |
+| `x86_64` (`amd64`) | `ubuntu@sha256:b70dd3c4...` (`linux/amd64`) | `20261220T000000Z` (`binary-amd64`) | `image/requirements.lock` | Reviewed and pinned (`1.1.0`) |
+| `aarch64` (`arm64`) | `ubuntu@sha256:b70dd3c4...` (`linux/arm64/v8`) | `20261220T000000Z` (`binary-arm64`) | `image/requirements.lock` | Reviewed and pinned (`1.1.0`) |
 
 > Before relying on a new kit version, run the smoke tests in
 > [Release risks and smoke tests](#release-risks-and-smoke-tests): the kit's
@@ -73,11 +73,11 @@ running until the next wrapper session or build ends.
 
 Install the kit from its [GitHub Releases](https://github.com/yarilc/docgen-toolchain/releases), not from a clone: `main` can hold changes that no release has smoke-tested yet. Each release publishes the kit in two formats, `docgen-toolchain-vX.Y.Z.tar.gz` and `docgen-toolchain-vX.Y.Z.zip`, with `SHA256SUMS` and a build provenance attestation for each archive. The archive holds everything the operator steps below use; tests, planning files and CI configuration stay in the repository.
 
-The steps below install version `1.0.0`, the version of this README. Before you run the archive's files, verify both:
+The steps below install version `1.1.0`, the version of this README. Before you run the archive's files, verify both:
 - **Checksum:** detects a damaged or incomplete download.
 - **Attestation:** `gh attestation verify` checks, with the [GitHub CLI](https://cli.github.com/), that the archive was built by this repository's release workflow. If you cannot install the GitHub CLI, the checksum alone still detects a damaged download, but it does not prove where the archive came from.
 
-Each archive extracts into its own versioned directory, such as `docgen-toolchain-v1.0.0/`. Extract it under a kit directory such as `~/kits/` or `C:\Kits\`, never directly in your home directory: `build.sh` and `build.ps1` stop there and ask you to move the kit into a subdirectory.
+Each archive extracts into its own versioned directory, such as `docgen-toolchain-v1.1.0/`. Extract it under a kit directory such as `~/kits/` or `C:\Kits\`, never directly in your home directory: `build.sh` and `build.ps1` stop there and ask you to move the kit into a subdirectory.
 
 ### Linux and WSL
 
@@ -114,18 +114,18 @@ Download the release into `~/kits`, verify it and extract it:
 
 ```bash
 mkdir -p ~/kits && cd ~/kits
-curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/docgen-toolchain-v1.0.0.tar.gz
-curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/SHA256SUMS
-grep ' docgen-toolchain-v1.0.0.tar.gz$' SHA256SUMS | sha256sum -c -
-gh attestation verify docgen-toolchain-v1.0.0.tar.gz --repo yarilc/docgen-toolchain \
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.1.0/docgen-toolchain-v1.1.0.tar.gz
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.1.0/SHA256SUMS
+grep ' docgen-toolchain-v1.1.0.tar.gz$' SHA256SUMS | sha256sum -c -
+gh attestation verify docgen-toolchain-v1.1.0.tar.gz --repo yarilc/docgen-toolchain \
   --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
-tar -xzf docgen-toolchain-v1.0.0.tar.gz
+tar -xzf docgen-toolchain-v1.1.0.tar.gz
 ```
 
 Then build from the extracted directory:
 
 ```bash
-cd ~/kits/docgen-toolchain-v1.0.0
+cd ~/kits/docgen-toolchain-v1.1.0
 ./build.sh                                  # or: ./build.sh --ca-bundle /path/to/corporate-ca.pem
 ```
 
@@ -140,7 +140,7 @@ registration command. Run that command as printed. For the kit above it
 reads:
 
 ```bash
-cd /home/me/kits/docgen-toolchain-v1.0.0 && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-1.0.0.json
+cd /home/me/kits/docgen-toolchain-v1.1.0 && hull-core --hull-toolchain add /home/me/.config/docgen-toolchain/docgen-1.1.0.json
 ```
 
 Do not run it from `~`: `--hull-toolchain add` refuses a recipe inside the
@@ -213,24 +213,24 @@ From PowerShell, download the release into `C:\Kits`, outside every project, com
 ```powershell
 New-Item -ItemType Directory -Force -Path C:\Kits | Out-Null
 Set-Location -LiteralPath C:\Kits
-Invoke-WebRequest -UseBasicParsing -OutFile docgen-toolchain-v1.0.0.zip -Uri https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/docgen-toolchain-v1.0.0.zip
-Invoke-WebRequest -UseBasicParsing -OutFile SHA256SUMS -Uri https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/SHA256SUMS
-$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath docgen-toolchain-v1.0.0.zip).Hash.ToLowerInvariant()
-if (-not (Get-Content -LiteralPath SHA256SUMS | Where-Object { $_ -eq "$hash  docgen-toolchain-v1.0.0.zip" })) { throw 'docgen-toolchain-v1.0.0.zip does not match SHA256SUMS' }
-gh attestation verify docgen-toolchain-v1.0.0.zip --repo yarilc/docgen-toolchain --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
-Expand-Archive -LiteralPath docgen-toolchain-v1.0.0.zip -DestinationPath C:\Kits
+Invoke-WebRequest -UseBasicParsing -OutFile docgen-toolchain-v1.1.0.zip -Uri https://github.com/yarilc/docgen-toolchain/releases/download/v1.1.0/docgen-toolchain-v1.1.0.zip
+Invoke-WebRequest -UseBasicParsing -OutFile SHA256SUMS -Uri https://github.com/yarilc/docgen-toolchain/releases/download/v1.1.0/SHA256SUMS
+$hash = (Get-FileHash -Algorithm SHA256 -LiteralPath docgen-toolchain-v1.1.0.zip).Hash.ToLowerInvariant()
+if (-not (Get-Content -LiteralPath SHA256SUMS | Where-Object { $_ -eq "$hash  docgen-toolchain-v1.1.0.zip" })) { throw 'docgen-toolchain-v1.1.0.zip does not match SHA256SUMS' }
+gh attestation verify docgen-toolchain-v1.1.0.zip --repo yarilc/docgen-toolchain --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
+Expand-Archive -LiteralPath docgen-toolchain-v1.1.0.zip -DestinationPath C:\Kits
 ```
 
 If you downloaded the archive with a browser instead, Windows marks the extracted scripts as downloaded from the internet and `RemoteSigned` refuses to run them. After verifying the archive, unblock them once:
 
 ```powershell
-Get-ChildItem -LiteralPath C:\Kits\docgen-toolchain-v1.0.0 -Recurse | Unblock-File
+Get-ChildItem -LiteralPath C:\Kits\docgen-toolchain-v1.1.0 -Recurse | Unblock-File
 ```
 
 Then build from PowerShell in the extracted directory:
 
 ```powershell
-Set-Location -LiteralPath C:\Kits\docgen-toolchain-v1.0.0
+Set-Location -LiteralPath C:\Kits\docgen-toolchain-v1.1.0
 .\build.ps1
 ```
 
@@ -249,8 +249,8 @@ The build writes the recipe to `%LOCALAPPDATA%\docgen-toolchain\`, or to
 lines as printed. For the kit above they read:
 
 ```powershell
-Set-Location -LiteralPath 'C:\Kits\docgen-toolchain-v1.0.0'
-hull-core --hull-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.0.0.json'
+Set-Location -LiteralPath 'C:\Kits\docgen-toolchain-v1.1.0'
+hull-core --hull-toolchain add 'C:\Users\me\AppData\Local\docgen-toolchain\docgen-1.1.0.json'
 ```
 
 On Windows the build sets the read-only attribute on each toolchain recipe it publishes, because the sandbox sees DrvFS files without it as group- and world-writable and refuses them; run the printed `--hull-toolchain add` command as is, without changing attributes or permissions. A rebuild replaces a read-only recipe and leaves the new one read-only; if the build fails, an existing recipe keeps its attribute.
@@ -281,7 +281,7 @@ Prerequisites:
 - Python 3 on macOS (also required by the sandbox wrapper);
 - keep the kit and `--recipe-dir` under a host path shared with the
   Podman Machine at the same absolute path (such as
-  `~/kits/docgen-toolchain-v1.0.0` and the default `~/.config/docgen-toolchain`, or an
+  `~/kits/docgen-toolchain-v1.1.0` and the default `~/.config/docgen-toolchain`, or an
   explicitly shared `--volume`), outside every sandbox workspace;
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`,
   and Docker Hub from the Podman Machine during the build (behind a
@@ -294,18 +294,18 @@ From a native macOS terminal, download the release into `~/kits`, verify it and 
 
 ```bash
 mkdir -p ~/kits && cd ~/kits
-curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/docgen-toolchain-v1.0.0.tar.gz
-curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.0.0/SHA256SUMS
-grep ' docgen-toolchain-v1.0.0.tar.gz$' SHA256SUMS | shasum -a 256 -c -
-gh attestation verify docgen-toolchain-v1.0.0.tar.gz --repo yarilc/docgen-toolchain \
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.1.0/docgen-toolchain-v1.1.0.tar.gz
+curl -fLO https://github.com/yarilc/docgen-toolchain/releases/download/v1.1.0/SHA256SUMS
+grep ' docgen-toolchain-v1.1.0.tar.gz$' SHA256SUMS | shasum -a 256 -c -
+gh attestation verify docgen-toolchain-v1.1.0.tar.gz --repo yarilc/docgen-toolchain \
   --signer-workflow yarilc/docgen-toolchain/.github/workflows/release.yml
-tar -xzf docgen-toolchain-v1.0.0.tar.gz
+tar -xzf docgen-toolchain-v1.1.0.tar.gz
 ```
 
 Then build from the extracted directory:
 
 ```bash
-cd ~/kits/docgen-toolchain-v1.0.0
+cd ~/kits/docgen-toolchain-v1.1.0
 ./build.sh
 ```
 
@@ -315,7 +315,7 @@ selected rootless Podman Machine (`--machine`, defaulting to
 it when it is stopped, delegates the native `aarch64` build inside the machine
 automatically (with SELinux-safe CA staging), stops the machine again when no
 wrapper session uses it, writes
-`docgen-1.0.0.json` under `~/.config/docgen-toolchain`, and prints the exact
+`docgen-1.1.0.json` under `~/.config/docgen-toolchain`, and prints the exact
 command to run directly from your macOS terminal — no manual
 `podman machine ssh` is required. Run the printed `--hull-toolchain add`
 command with any configured sandbox wrapper (`hull-core`,
@@ -327,7 +327,7 @@ then rerun `./build.sh` and the printed `--hull-toolchain add` command.
 
 ## Release risks and smoke tests
 
-Kit version 1.0.0. The kit's own tests run the image, `docgen-pdf`,
+Kit version 1.1.0. The kit's own tests run the image, `docgen-pdf`,
 `selftest`, the recipe and both build scripts: the scripts against a fake
 `podman`, the image in a sandbox session's container engine. Four target
 environments cannot be reproduced there. Run the smoke tests below in each
@@ -348,19 +348,19 @@ session started from that test project directory:
 ```bash
 ./build.sh
 # the registration command that build.sh printed, for a kit extracted in ~/kits:
-cd ~/kits/docgen-toolchain-v1.0.0 && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+cd ~/kits/docgen-toolchain-v1.1.0 && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.1.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
-podman run --rm --network=none localhost/docgen:1.0.0 selftest
-podman run --rm --network=none -v "$PWD:$PWD" -w "$PWD" localhost/docgen:1.0.0 sh -c \
+podman run --rm --network=none localhost/docgen:1.1.0 selftest
+podman run --rm --network=none -v "$PWD:$PWD" -w "$PWD" localhost/docgen:1.1.0 sh -c \
     'python /opt/docgen/selftest/make_reference.py smoke.docx && docgen-pdf smoke.docx --pdf smoke.pdf --docx smoke-out.docx'
 ls -l smoke.pdf smoke-out.docx
 ```
 
 **Expected:**
 - `add` ends without an error, after its check;
-- `toolchains.md` lists `docgen 1.0.0` with the image `localhost/docgen:1.0.0`
+- `toolchains.md` lists `docgen 1.1.0` with the image `localhost/docgen:1.1.0`
   and its notes;
 - `selftest` prints `selftest passed`;
 - `smoke.pdf` and `smoke-out.docx` exist and belong to the session user
@@ -390,8 +390,8 @@ from a project on a Windows drive:
 Get-ChildItem "$env:TEMP\docgen smoke's recipes"; Remove-Item -Recurse "$env:TEMP\docgen smoke's recipes"
 podman machine start hull; podman machine ssh hull false; $LASTEXITCODE; podman machine stop hull
 # the two lines that the first .\build.ps1 printed, for a kit extracted in C:\Kits:
-Set-Location -LiteralPath 'C:\Kits\docgen-toolchain-v1.0.0'
-hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.json"
+Set-Location -LiteralPath 'C:\Kits\docgen-toolchain-v1.1.0'
+hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.1.0.json"
 ```
 
 **Expected:**
@@ -400,7 +400,7 @@ hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.
 - each `build.ps1` run prints one `Set-Location -LiteralPath` line, with the
   kit's path, and a single registration command, with the recipe's Windows
   path; the second run takes seconds, from the build cache;
-- `Get-ChildItem` lists `docgen-1.0.0.json`;
+- `Get-ChildItem` lists `docgen-1.1.0.json`;
 - `$LASTEXITCODE` is not `0`;
 - `add` ends without an error;
 - the session checks give the results of the Linux or WSL smoke test.
@@ -413,23 +413,23 @@ hull-core --hull-toolchain add "$env:LOCALAPPDATA\docgen-toolchain\docgen-1.0.0.
   or SELinux `Enforcing` on Fedora CoreOS can interfere with host-mounted CA
   staging or toolchain verification.
 
-From a native macOS terminal in the shared kit directory (`~/kits/docgen-toolchain-v1.0.0`),
+From a native macOS terminal in the shared kit directory (`~/kits/docgen-toolchain-v1.1.0`),
 then in a new offline session started from a shared test project directory:
 
 ```bash
 ./build.sh
 # the registration command that build.sh printed, for a kit extracted in ~/kits:
-cd ~/kits/docgen-toolchain-v1.0.0 && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.0.0.json
+cd ~/kits/docgen-toolchain-v1.1.0 && hull-core --hull-toolchain add ~/.config/docgen-toolchain/docgen-1.1.0.json
 
 # in the session
 grep -A4 '^## docgen' /toolchains/toolchains.md
-podman run --rm --network=none localhost/docgen:1.0.0 selftest
+podman run --rm --network=none localhost/docgen:1.1.0 selftest
 ```
 
 **Expected:**
 - with no wrapper session open, `./build.sh` starts `hull` and stops it again
   when it ends;
-- `./build.sh` builds a native `aarch64` `localhost/docgen:1.0.0` inside the
+- `./build.sh` builds a native `aarch64` `localhost/docgen:1.1.0` inside the
   Podman Machine without manual `podman machine ssh` and prints one macOS
   registration command;
 - `add` ends without an error after running `selftest` offline;

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
 ### Changed
 
 - Updated the pinned Ubuntu 24.04 base image from `sha256:168a88cc61bd...` to `sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18` and the Ubuntu archive snapshot from `20261211T000000Z` to `20261220T000000Z` (Ubuntu security updates including glibc, tar, GCC, shadow, Perl, curl, Kerberos and OpenEXR).
@@ -15,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README installs, upgrades and rolls back the kit from its verified GitHub Release, extracted under `~/kits/` or `C:\Kits\`, instead of a clone of `main`. Cloning, smoke tests and host unit tests moved to the section "Maintainers: working from a clone".
 - When the kit has no `tests/` directory to register from, `build.sh` and `build.ps1` now tell the operator to move the kit into a subdirectory such as `~/kits/` or `C:\Kits\`, instead of cloning it again.
 - The release packaging (hull-core `kit-ref-4`) refuses a README whose release archive names or download paths name another version than `VERSION`, or that names no archive of `VERSION`.
+
+### Pinned components
+
+- Ubuntu 24.04 base image (`docker.io/library/ubuntu@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18`) with packages from snapshot `20261220T000000Z`
+- LibreOffice Writer (headless), Poppler and fonts from snapshot `20261220T000000Z`
+- Hash-pinned Python packages in `image/requirements.lock` (including `pypdf 7.4.2`, `ruff 0.17.8`, `pytest 9.2.0`, `python-docx 1.2.0`, `openpyxl 3.1.5`, `lxml 6.2.1`, `cryptography 51.0.1`)
+- Lockfile generator `ghcr.io/astral-sh/uv:0.14.0-python3.12-trixie-slim` (`sha256:fd279291e8bc9a27f105c097ecb4827625ef874b142a214bad13304dbeaaab91`)
 
 ## [1.0.0] - 2026-12-11
 
