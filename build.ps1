@@ -8,8 +8,9 @@ Runs the kit's build.sh inside the hull wrappers' Podman machine through
 podman machine ssh, as the machine's user. The build is the Linux one: the image lands in the
 rootless storage where the sandbox's toolchain command looks for local images,
 and the build's downloads trust the machine's CA bundle (on a network that
-re-signs TLS, import the Windows certificates once with
-podman machine set --import-native-ca). The machine reaches Windows files
+re-signs TLS, enable host CA trust in --hull-setup, or import the Windows
+certificates once with podman machine set hull --import-native-ca while hull
+is stopped). The machine reaches Windows files
 through its drive mounts (C:\ is /mnt/c), so the kit and the recipe directory
 must be on a drive letter. The script never changes the sandbox toolchain
 library: it prints the command that registers the recipe.
@@ -32,7 +33,7 @@ param(
 Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
-$Wrappers = 'hull-core, hull-amber, hull-jade, hull-slate, hull-quartz or hull-cobalt'
+$Wrappers = 'hull-core, hull-amber, hull-cobalt, hull-jade, hull-opal, hull-quartz or hull-slate'
 $onWindows = ([IO.Path]::DirectorySeparatorChar -eq '\')
 
 function Exit-Build([string]$Message) {

@@ -110,8 +110,21 @@ def test_windows_section_gives_build_ps1_defaults_and_registration():
 def test_windows_section_describes_the_build_in_the_machine():
     assert "& podman.exe machine ssh $Machine $command" in BUILD_PS1
     assert "`podman machine ssh`" in WINDOWS
-    assert "podman machine set --import-native-ca" in WINDOWS
+    for command in (
+        "podman machine stop hull",
+        "podman machine set hull --import-native-ca",
+        "podman machine start hull",
+    ):
+        assert command in WINDOWS, command
+    assert not re.search(r"podman machine (?:stop|start|set)(?! hull\b)", README)
+    help_text = BUILD_PS1.split("#>", 1)[0]
+    assert "podman machine set hull --import-native-ca" in help_text
+    assert not re.search(r"podman machine (?:stop|start|set)(?! hull\b)", help_text)
     assert "Export-TrustedRoot" not in BUILD_PS1
+
+
+def test_release_section_names_no_mirror_smoke_tests():
+    assert "Mirror smoke tests" not in README
 
 
 def test_release_section_covers_each_target_environment():

@@ -196,14 +196,15 @@ Prerequisites:
 - the same network access and disk space as on Linux.
 
 On a network that re-signs TLS, the build trusts the machine's CA bundle,
-both to pull the base image and for the downloads inside the build. Let
-Podman import the Windows certificates into the machine, once, with the
-machine stopped:
+both to pull the base image and for the downloads inside the build. Enable
+host CA trust in `--hull-install` / `--hull-setup`, which imports the Windows
+certificates into the `hull` machine with Podman 6.0+, or let Podman import
+them once by hand while no sandbox session is running:
 
 ```powershell
-podman machine stop
-podman machine set --import-native-ca
-podman machine start
+podman machine stop hull
+podman machine set hull --import-native-ca
+podman machine start hull
 ```
 
 #### Install from a release
@@ -669,9 +670,8 @@ Before a version is tagged, an operator runs the offline smoke tests
 `release-smoke.json`, committing only that file on the tested commit. The
 release workflow publishes nothing unless that record confirms the tagged
 version on both architectures with no other change since the tested commit.
-Mirror smoke tests are manual checks outside this gate. The shared release
-files come from hull-core; see its `docs/propagation.md`, section "Toolchain
-kits".
+The shared release files come from hull-core; see its `docs/propagation.md`,
+section "Toolchain kits".
 
 ## License
 

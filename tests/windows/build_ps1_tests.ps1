@@ -17,6 +17,8 @@ Set-StrictMode -Version 3
 $ErrorActionPreference = 'Stop'
 
 $kit = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+# The Hull wrappers that the registration hint names, as in build.sh and README.md.
+$expectedWrappers = 'hull-core, hull-amber, hull-cobalt, hull-jade, hull-opal, hull-quartz or hull-slate'
 $version = ([IO.File]::ReadAllText((Join-Path $kit 'VERSION'))).Trim()
 $tempRoot = if ($env:DOCGEN_TEST_TMPDIR) { $env:DOCGEN_TEST_TMPDIR } else { [IO.Path]::GetTempPath() }
 $imageId = 'sha256:' + ('ab' * 32)
@@ -223,6 +225,7 @@ Test-Case 'runs build.sh in the machine and prints one Windows registration comm
     param($case)
     $result = Invoke-Build $case @('-RecipeDir', $case.Recipes) @{}
     Assert-True ($result.Code -eq 0) ('exit code ' + $result.Code + ': ' + $result.Output)
+    Assert-True ($result.Output.Contains('any sandbox wrapper (' + $expectedWrappers + ')')) 'registration hint does not name all seven Hull wrappers'
     Assert-True ((Get-Call $result 'call machine list --format json').Count -eq 1) 'the machines were not listed'
     Assert-True ((Get-Call $result 'call machine inspect hull').Count -eq 1) 'the machine was not inspected'
     Assert-True ((Get-Call $result 'connection variables').Count -eq 0) 'connection variables reached podman.exe'
