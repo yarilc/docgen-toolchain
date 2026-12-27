@@ -19,6 +19,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parents[2]
 VERSION = (KIT / "VERSION").read_text().strip()
 IMAGE_ID = "fedcba9876543210" * 4
+WRAPPERS = "hull-core, hull-amber, hull-cobalt, hull-jade, hull-opal, hull-quartz or hull-slate"
 FAKE_PODMAN = textwrap.dedent(
     """\
     #!/usr/bin/env bash
@@ -200,6 +201,7 @@ class BuildScript(unittest.TestCase):
         secret_log = self.directory / "secret.json"
         result = self.run_build(FAKE_SECRET_LOG=str(secret_log))
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"Register the toolchain with any sandbox wrapper ({WRAPPERS})", result.stdout)
         recipe_path = self.directory / f"home/.config/docgen-toolchain/docgen-{VERSION}.json"
         recipe = json.loads(recipe_path.read_text())
         self.assertEqual(recipe["images"][0]["local"], "sha256:" + IMAGE_ID)

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The registration hint of `build.sh` and `build.ps1` names every Hull
+  wrapper, `hull-opal` included, in the order of `README.md`.
+- The Windows host CA commands in `README.md` and in the help of `build.ps1`
+  name the dedicated `hull` Podman Machine, and the help offers host CA trust
+  in `--hull-setup` first.
+- `README.md` no longer mentions mirror smoke tests: the kit has none.
+- The repository no longer tracks six `.claude/skills/openspec-*` links into
+  an untracked `.agents/` directory, which dangled in every other checkout.
+
 ## [1.1.0] - 2026-12-21
 
 ### Changed
