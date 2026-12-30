@@ -155,7 +155,7 @@ def test_operators_section_explains_the_hull_machine_lease():
     operators = section("## Operators\n", "### Linux and WSL\n")
     assert "The host engine has no local image" in operators
     for platform in ("macos", "windows"):
-        link = f"https://github.com/yarilc/hull-core/blob/main/docs/{platform}.md#machine-lease-for-host-tools"
+        link = f"https://github.com/yarilc/hull/blob/main/docs/templates/{platform}.md.tmpl"
         assert link in operators, platform
     # The wrappers' hull machine is the default; podman-machine-default is only named to be stopped.
     for leftover in ("hull-ref-", "or `podman-machine-default`"):

@@ -3,7 +3,7 @@
 VERSION := $(shell cat VERSION)
 IMAGE := localhost/docgen:$(VERSION)
 PODMAN ?= podman
-# A hull-core checkout whose validate_recipe checks the generated recipe (optional).
+# A hull checkout whose validate_recipe checks the generated recipe (optional).
 HULL_REFERENCE_CHECKOUT ?=
 # The kit mounted read-only at its own path in a network-less container of the image.
 IN_IMAGE = $(PODMAN) run --rm --network=none -e PYTHONDONTWRITEBYTECODE=1 \
@@ -17,9 +17,9 @@ IN_IMAGE = $(PODMAN) run --rm --network=none -e PYTHONDONTWRITEBYTECODE=1 \
 image:
 	./build.sh
 
-# Run the in-image test suites offline; tests/host needs Podman on the host.
+# Run the in-image test suites offline; tests/host needs Podman and test_reference_copy needs git on the host.
 test:
-	$(IN_IMAGE) pytest -q -p no:cacheprovider --ignore=tests/host tests
+	$(IN_IMAGE) pytest -q -p no:cacheprovider --ignore=tests/host --ignore=tests/test_reference_copy.py tests
 
 # Build checks that need Podman on the host; several minutes (two builds without cache).
 test-host:

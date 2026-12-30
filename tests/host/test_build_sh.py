@@ -5,6 +5,7 @@ is an executable in a temporary directory: set DOCGEN_TEST_TMPDIR to a directory
 that allows execution when the default temporary directory is mounted noexec.
 """
 
+import atexit
 import json
 import os
 import shlex
@@ -17,6 +18,36 @@ import unittest
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[2]
+_ASSEMBLED_REFERENCES = {}
+
+
+def _resolve_reference_tree(checkout):
+    """Return an assembled hull-core tree when checkout is the hull monorepo."""
+    if (checkout / "agent" / "profile.json").is_file():
+        return checkout
+    if not (
+        (checkout / "tools" / "assemble.py").is_file()
+        and (checkout / "products" / "hull-core" / "agent" / "profile.json").is_file()
+    ):
+        return checkout
+    key = str(checkout.resolve())
+    cached = _ASSEMBLED_REFERENCES.get(key)
+    if cached is not None and (cached / "agent" / "profile.json").is_file():
+        return cached
+    dest = Path(tempfile.mkdtemp(prefix="hull-ref-"))
+    os.chmod(dest, 0o700)
+    atexit.register(shutil.rmtree, dest, True)
+    subprocess.run(
+        [sys.executable, "-I", str(checkout / "tools" / "assemble.py"), "build", "hull-core", "--output", str(dest)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tree = dest / "hull-core"
+    _ASSEMBLED_REFERENCES[key] = tree
+    return tree
+
+
 VERSION = (KIT / "VERSION").read_text().strip()
 IMAGE_ID = "fedcba9876543210" * 4
 WRAPPERS = "hull-core, hull-amber, hull-cobalt, hull-jade, hull-opal, hull-quartz or hull-slate"
@@ -394,7 +425,7 @@ class BuildScript(unittest.TestCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual(sorted(path.name for path in (self.directory / "home").iterdir()), [kit.name])
 
-    @unittest.skipUnless(os.environ.get("HULL_REFERENCE_CHECKOUT"), "HULL_REFERENCE_CHECKOUT names no hull-core checkout")
+    @unittest.skipUnless(os.environ.get("HULL_REFERENCE_CHECKOUT"), "HULL_REFERENCE_CHECKOUT names no hull checkout")
     def test_printed_command_passes_the_wrappers_location_check(self):
         for relative in ("kits/docgen-toolchain", "docgen-toolchain"):
             with self.subTest(kit=relative):
@@ -407,7 +438,7 @@ class BuildScript(unittest.TestCase):
                         "-I",
                         "-c",
                         LOCATION_CHECK,
-                        os.environ["HULL_REFERENCE_CHECKOUT"],
+                        str(_resolve_reference_tree(Path(os.environ["HULL_REFERENCE_CHECKOUT"]))),
                         str(self.directory / "home"),
                         str(directory),
                         str(recipe),

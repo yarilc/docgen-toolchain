@@ -1,14 +1,17 @@
 """The generated sandbox recipe (operator-kit spec: Generated sandbox recipe, Agent guidance in the recipe).
 
 Run inside the image without network: `make test`. With HULL_REFERENCE_CHECKOUT naming a
-hull-core checkout (make test HULL_REFERENCE_CHECKOUT=...), the sandbox's own
+hull checkout (make test HULL_REFERENCE_CHECKOUT=...), the sandbox's own
 validate_recipe checks the output too.
 """
 
+import atexit
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -16,7 +19,7 @@ import pytest
 KIT = Path(__file__).resolve().parents[2]
 VERSION = (KIT / "VERSION").read_text().strip()
 IMAGE_ID = "0123456789abcdef" * 4
-# Keys an image-only recipe may have (hull-core setup/toolchains.py).
+# Keys an image-only recipe may have (hull setup/toolchains.py).
 ALLOWED = {"schema", "name", "version", "check", "default", "path", "env", "requires", "notes", "images"}
 
 
@@ -82,9 +85,40 @@ def test_invalid_id_is_refused(value):
     assert result.stdout == ""
 
 
+_ASSEMBLED_REFERENCES = {}
+
+
+def _resolve_reference_tree(checkout):
+    """Return an assembled hull-core tree when checkout is the hull monorepo."""
+    if (checkout / "agent" / "profile.json").is_file():
+        return checkout
+    if not (
+        (checkout / "tools" / "assemble.py").is_file()
+        and (checkout / "products" / "hull-core" / "agent" / "profile.json").is_file()
+    ):
+        return checkout
+    key = str(checkout.resolve())
+    cached = _ASSEMBLED_REFERENCES.get(key)
+    if cached is not None and (cached / "agent" / "profile.json").is_file():
+        return cached
+    dest = Path(tempfile.mkdtemp(prefix="hull-ref-"))
+    os.chmod(dest, 0o700)
+    atexit.register(shutil.rmtree, dest, True)
+    subprocess.run(
+        [sys.executable, "-I", str(checkout / "tools" / "assemble.py"), "build", "hull-core", "--output", str(dest)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tree = dest / "hull-core"
+    _ASSEMBLED_REFERENCES[key] = tree
+    return tree
+
+
 @pytest.mark.skipif(not os.environ.get("HULL_REFERENCE_CHECKOUT"), reason="HULL_REFERENCE_CHECKOUT names no sandbox checkout")
 def test_sandbox_validates_the_recipe(recipe):
-    sys.path.insert(0, str(Path(os.environ["HULL_REFERENCE_CHECKOUT"]) / "setup"))
+    ref_tree = _resolve_reference_tree(Path(os.environ["HULL_REFERENCE_CHECKOUT"]))
+    sys.path.insert(0, str(ref_tree / "setup"))
     import toolchains
 
     validated = toolchains.validate_recipe(recipe)

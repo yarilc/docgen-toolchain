@@ -57,9 +57,10 @@ sha256:...`: stop the other machine, build again, which builds in `hull` and
 rewrites the recipe with the new image ID, then run the printed `add` again.
 
 The wrappers start `hull` for a session and stop it when the last session ends.
-The build joins the same machine lease, as hull-core describes it for host tools
-in [docs/macos.md](https://github.com/yarilc/hull-core/blob/main/docs/macos.md#machine-lease-for-host-tools)
-and [docs/windows.md](https://github.com/yarilc/hull-core/blob/main/docs/windows.md#machine-lease-for-host-tools):
+The build joins the same machine lease, as hull describes it for host tools
+in [docs/templates/macos.md.tmpl](https://github.com/yarilc/hull/blob/main/docs/templates/macos.md.tmpl)
+and [docs/templates/windows.md.tmpl](https://github.com/yarilc/hull/blob/main/docs/templates/windows.md.tmpl)
+(section "Machine lease for host tools"):
 - it refuses while another Podman machine runs, and never stops that machine;
 - it refuses a missing or rootful `hull`;
 - it starts `hull` when it is stopped, and stops it again when the build ends and no wrapper session or other tool uses it;
@@ -562,7 +563,7 @@ The tests of `build.sh` and `build.ps1` run a fake `podman` from a temporary
 directory. Where that directory is mounted `noexec`, as in a sandbox session,
 point `DOCGEN_TEST_TMPDIR` to a directory that allows execution. Check
 `build.ps1` with PSScriptAnalyzer at warning level, for example in the
-PowerShell image of `hull-core`'s `tools/powershell.sh`. Run the
+PowerShell image of `hull`'s `tools/powershell.sh`. Run the
 `build.ps1` tests in that image as your own user
 (`--user "$(id -u):$(id -g)"`): `build.sh` refuses root.
 
@@ -670,7 +671,7 @@ Before a version is tagged, an operator runs the offline smoke tests
 `release-smoke.json`, committing only that file on the tested commit. The
 release workflow publishes nothing unless that record confirms the tagged
 version on both architectures with no other change since the tested commit.
-The shared release files come from hull-core; see its `docs/propagation.md`,
+The shared release files come from hull; see its `docs/propagation.md`,
 section "Toolchain kits".
 
 ## License
