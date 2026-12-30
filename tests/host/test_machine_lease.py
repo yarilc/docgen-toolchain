@@ -2,10 +2,11 @@
 
 Run with `make test-host`. The helper runs with a stateful fake podman on PATH and a private HOME, and takes
 real flock locks. Set DOCGEN_TEST_TMPDIR to a private directory that allows execution when the default
-temporary directory is noexec or shared. With HULL_REFERENCE_CHECKOUT naming a hull-core checkout, the
+temporary directory is noexec or shared. With HULL_REFERENCE_CHECKOUT naming a hull checkout, the
 cross-check runs the helper against the wrappers' own launcher/macos/machine.py.
 """
 
+import atexit
 import contextlib
 import importlib.util
 import json
@@ -345,13 +346,45 @@ class MachineLease(LeaseCase):
         self.assertFalse(lease.lease_root(self.home, "hull").exists())
 
 
-@unittest.skipUnless(os.environ.get("HULL_REFERENCE_CHECKOUT"), "HULL_REFERENCE_CHECKOUT names no hull-core checkout")
+_ASSEMBLED_REFERENCES = {}
+
+
+def _resolve_reference_tree(checkout):
+    """Return an assembled hull-core tree when checkout is the hull monorepo."""
+    if (checkout / "agent" / "profile.json").is_file():
+        return checkout
+    if not (
+        (checkout / "tools" / "assemble.py").is_file()
+        and (checkout / "products" / "hull-core" / "agent" / "profile.json").is_file()
+    ):
+        return checkout
+    key = str(checkout.resolve())
+    cached = _ASSEMBLED_REFERENCES.get(key)
+    if cached is not None and (cached / "agent" / "profile.json").is_file():
+        return cached
+    dest = Path(tempfile.mkdtemp(prefix="hull-ref-"))
+    os.chmod(dest, 0o700)
+    atexit.register(shutil.rmtree, dest, True)
+    subprocess.run(
+        [sys.executable, "-I", str(checkout / "tools" / "assemble.py"), "build", "hull-core", "--output", str(dest)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    tree = dest / "hull-core"
+    _ASSEMBLED_REFERENCES[key] = tree
+    return tree
+
+
+@unittest.skipUnless(os.environ.get("HULL_REFERENCE_CHECKOUT"), "HULL_REFERENCE_CHECKOUT names no hull checkout")
 class ReferenceCrossCheck(LeaseCase):
-    """The helper and hull-core's launcher/macos/machine.py see the same lease."""
+    """The helper and hull's launcher/macos/machine.py see the same lease."""
 
     def setUp(self):
         super().setUp()
-        machine_py = Path(os.environ["HULL_REFERENCE_CHECKOUT"]) / "launcher" / "macos" / "machine.py"
+        machine_py = (
+            _resolve_reference_tree(Path(os.environ["HULL_REFERENCE_CHECKOUT"])) / "launcher" / "macos" / "machine.py"
+        )
         self.hull = load_module("hull_macos_machine", machine_py)
 
     def test_lease_directory_matches_the_wrappers(self):
