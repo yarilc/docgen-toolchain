@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The shared release files (`.github/scripts/`, `.github/workflows/` and
+  `tests/test_reference_copy.py`) moved from `kit-ref-6` to `kit-ref-9`, which
+  follows the monorepo's rename from `hull-core` to `hull`.
+- The release archive no longer holds the maintainer files `Makefile` and
+  `ruff.toml`: their targets and rules need `tests/` and `tools/`, which the
+  archive leaves out. `./build.sh` and `.\build.ps1` do what `make image` did.
+
 ### Fixed
 
 - The registration hint of `build.sh` and `build.ps1` names every Hull
@@ -17,6 +26,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `README.md` no longer mentions mirror smoke tests: the kit has none.
 - The repository no longer tracks six `.claude/skills/openspec-*` links into
   an untracked `.agents/` directory, which dangled in every other checkout.
+- The docstring of `tools/machine_lease.py` and the comments of `build.sh` and
+  `build.ps1` name `hull` and its guide template `docs/templates/macos.md.tmpl`
+  (section "Machine lease for host tools") instead of `hull-core`'s
+  `docs/macos.md`. The helper stays identical in `al2023-systemd-toolchain`,
+  `docgen-toolchain` and `powershell-toolchain`.
+- `README.md` follows the `hull` platform guides: the macOS prerequisites and
+  recreation note name `--hull-setup` only, since `--hull-install` exists only
+  in the Windows shim; the platform leads name Homebrew `podman` on macOS and
+  `podman.exe` with WSL on Windows instead of Podman Desktop; the macOS CA
+  advice says that host CA trust in `--hull-setup` imports the macOS CAs.
+- `README.md` explains how `tools/lock.sh` resolves for `x86_64` while the lock
+  still holds the hashes that the `aarch64` build installs with
+  `--require-hashes`, and documents `--no-register-hint`,
+  `HULL_REFERENCE_CHECKOUT`, `HULL_TEST_TMPDIR` and why `tests/test_readme.py`
+  runs with `make test` instead of CI's `unit` list.
+- The host tests `tests/host/test_build_sh.py` and
+  `tests/host/test_machine_lease.py` use `HULL_TEST_TMPDIR` when
+  `DOCGEN_TEST_TMPDIR` is unset.
 
 ## [1.1.0] - 2026-12-21
 
