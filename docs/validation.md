@@ -18,7 +18,7 @@ Maintenance change on branch `align-lease-kits-docs-and-specs`: it aligns the sh
 - `tests/host/test_build_sh.py` and `tests/host/test_machine_lease.py`: the temporary directory comes from `DOCGEN_TEST_TMPDIR`, else `HULL_TEST_TMPDIR`, else the default; docstrings and skip messages name both.
 - `README.md`: Linux and Windows leads, macOS prerequisites and CA advice (`--hull-setup` only), the recreation note, `--no-register-hint`, the lock explanation, the maintainer variables, and a Releases lead that says `Makefile` and `ruff.toml` stay in the repository.
 - `release.json`: `"exclude": ["Makefile", "ruff.toml"]`, so the release archive no longer holds the two development files.
-- `CHANGELOG.md`: a `### Changed` and five `### Fixed` bullets under `## [Unreleased]`.
+- `CHANGELOG.md`: two `### Changed` and four `### Fixed` bullets under `## [Unreleased]`.
 - `docs/validation.md`: this section, and the older sections reordered and closed (see below).
 
 ### Verification
@@ -41,6 +41,7 @@ Maintenance change on branch `align-lease-kits-docs-and-specs`: it aligns the sh
 | Task 6.3: scope | `git diff --exit-code main -- VERSION .github/ tests/test_reference_copy.py AGENTS.md CLAUDE.md Containerfile image/ release-smoke.json` exit 0: `VERSION` stays `1.1.0`, and the `kit-ref-9` copies, `AGENTS.md`, `CLAUDE.md` and the image inputs are untouched. |
 | Task 6.4: helper identity | `cmp` of `tools/machine_lease.py` against `al2023-systemd-toolchain` and `powershell-toolchain`, each on its unit branch, reported no difference, and `sha256sum` printed `2b9739c31b8d82965240c5b1689dc0cf7c8fd4074402e80e9ed9d58fc36db764` for all three copies. The longest line has 118 characters. |
 | Task 6.5: privacy checks | `python3 -I -B .github/scripts/privacy.py staged`: exit 0 before the implementation commit `19ed102ade5d` and before the commit that adds this row; `python3 -I .github/scripts/privacy.py check --ref HEAD`: exit 0 on the implementation commit and on the final commit of the branch. |
+| Round-1 fix (2026-12-31) | Reworded the maintainer temporary-directory note in `README.md` per revised `design.md` D3 (`tests/host/test_build_sh.py` and `tests/host/test_machine_lease.py` read `DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`; `tests/windows/build_ps1_tests.ps1` reads `DOCGEN_TEST_TMPDIR` only), updated the `CHANGELOG.md` bullet-count line above (`two ### Changed and four ### Fixed bullets`), and marked tasks 4.1 and 6.4 complete in `tasks.md`. Re-run checks: `tests/test_readme.py` offline in `localhost/docgen:1.1.0` (`16 passed in 0.04s`); Markdown check of `README.md` and `docs/validation.md` (`problems 0`); `openspec validate --all --strict` (`4 passed, 0 failed`); `package_kit.py --check-tag v1.1.0` (`docgen-toolchain v1.1.0`) and dry run (25 files, `Makefile` and `ruff.toml` excluded, `tools/machine_lease.py` included, `sha256sum -c SHA256SUMS` `OK`); `legacy-names.py .` (exit 0, no output); `git diff --check main` (exit 0); `cmp` and `sha256sum` on `tools/machine_lease.py` across all three kits (`2b9739c31b8d82965240c5b1689dc0cf7c8fd4074402e80e9ed9d58fc36db764`); `privacy.py staged` before committing and `privacy.py check --ref HEAD` after committing (both exit 0). |
 | Record privacy check | This section contains no workstation path, personal detail or model name; the Markdown check passed on it. |
 
 ### Packaging file lists

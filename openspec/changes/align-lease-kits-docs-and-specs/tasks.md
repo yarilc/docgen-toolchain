@@ -37,6 +37,8 @@ Run tests with the environment of design D7. Line numbers name passages on `main
   - `grep -n "Desktop" README.md` prints nothing (the phrase can wrap across lines);
   - the macOS section names no `--hull-install`;
   - the README names `--no-register-hint`, `HULL_REFERENCE_CHECKOUT` and `HULL_TEST_TMPDIR`;
+  - the maintainer note on temporary directories gives `DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`, for the Python host tests of `build.sh` and `tools/machine_lease.py`. It gives `DOCGEN_TEST_TMPDIR` alone for `tests/windows/build_ps1_tests.ps1`. This matches line 23 of that script and the `CHANGELOG.md` bullet of design D6, which names only the two Python modules;
+  - `git diff --check main` reports nothing;
   - a Markdown check of `README.md` (relative links, anchors, GFM table rows) reports no problem.
 - [x] 4.2 Add `"exclude": ["Makefile", "ruff.toml"]` to `release.json` (design D4). Verify that `python3 -I -B .github/scripts/package_kit.py --check-version` passes. Verify that the packaging dry run lists exactly the baseline files of task 1.1 without `Makefile` and `ruff.toml`, still holds `tools/machine_lease.py`, and that `sha256sum -c SHA256SUMS` reports `OK`.
 
@@ -57,7 +59,7 @@ Run tests with the environment of design D7. Line numbers name passages on `main
   - `git diff --check main`;
   - `openspec validate align-lease-kits-docs-and-specs --strict` and `openspec validate --all --strict`, with 0 errors and 0 warnings;
   - `git diff --exit-code main -- VERSION .github/ tests/test_reference_copy.py AGENTS.md CLAUDE.md Containerfile image/ release-smoke.json`.
-- [x] 6.4 Run `cmp` and `sha256sum` on `tools/machine_lease.py` of this kit, `../al2023-systemd-toolchain` and `../powershell-toolchain`, each on its unit branch. Verify that the three files are identical. Then write section 1 of `docs/validation.md` (design D6): every check of groups 1 to 6 with its result, the packaging file lists before and after, the helper digest, and each unavailable check with its reason. Write no workstation path, personal detail or model name.
+- [x] 6.4 Run `cmp` and `sha256sum` on `tools/machine_lease.py` of this kit, `../al2023-systemd-toolchain` and `../powershell-toolchain`, each on its unit branch. Verify that the three files are identical. Then write section 1 of `docs/validation.md` (design D6): every check of groups 1 to 6 with its result, the packaging file lists before and after, the helper digest, and each unavailable check with its reason. Write no workstation path, personal detail or model name. When a later fix reopens an earlier task, as the README note of task 4.1 did, update section 1 so that it records the fix and the checks run again for it. Run the privacy checks of task 6.5 for the new commit.
 - [x] 6.5 Before each commit, run `python3 -I -B .github/scripts/privacy.py staged`. After the last commit, run `python3 -I .github/scripts/privacy.py check --ref HEAD`. Verify that both exit 0, and record the results.
 
 ## Workflow follow-up

@@ -16,7 +16,7 @@ See `proposal.md` for the motivation. This change is one of three of the same na
 | Undocumented options | `--no-register-hint` (`build.sh:17-20`, `47`) is passed inside the machine by `build.ps1` and the macOS delegation (`build.sh:167`). `tests/test_readme.py:30` lists it among the script's options, but the README never names it. `HULL_REFERENCE_CHECKOUT` (`Makefile:7-11`, `tests/host/test_build_sh.py:428`, `tests/host/test_machine_lease.py:5`, `379`) is likewise unnamed |
 | Archive payload | `package_kit.py` packages the tracked files minus `tests/`, `openspec/`, `.github/`, `tools/` and `.claude/`, then adds `release.json`'s `include` and drops its `exclude`. `Makefile` and `ruff.toml` therefore ship. The `Makefile` targets `test`, `test-host`, `test-windows`, `lint` and `lock` need `tests/` or `tools/`, and `ruff.toml` configures only those lints. No spec requirement, test or operator step uses either file from an archive. `check_build_references` refuses only files that the build scripts name, and neither script names them |
 | `test_readme.py` outside `unit` | `release.json`'s `unit` list is what CI runs with `python3 -m unittest` on the host (`ci.yml:90-103`). `tests/test_readme.py` imports `pytest`, and `make test` runs it in the image, which ships pytest |
-| Test temporary directory | `tests/host/test_build_sh.py:193` and `tests/host/test_machine_lease.py:102` read only `DOCGEN_TEST_TMPDIR`. The sibling kits accept `HULL_TEST_TMPDIR` too (`al2023-systemd-toolchain/tests/test_machine_lease.py:108`) |
+| Test temporary directory | `tests/host/test_build_sh.py:193` and `tests/host/test_machine_lease.py:102` read only `DOCGEN_TEST_TMPDIR`. The sibling kits accept `HULL_TEST_TMPDIR` too (`al2023-systemd-toolchain/tests/test_machine_lease.py:108`). `tests/windows/build_ps1_tests.ps1:23` also reads only `DOCGEN_TEST_TMPDIR` |
 | Release status | `docs/validation.md:131-168`, "Release v1.1.0 candidate (2026-12-21)", ends awaiting push, smoke runs and tag. `hull`'s `docs/validation/archive/hull-core.md`, section "Kit release v1.1.0 (2026-12-21)", records the publication: candidate `2bd504a7f0c1`, tagged commit `1cb105c077bb`, CI run `50903442178`, release run `50904313328`, 27 files |
 | Section order | "Kit pin refresh (2026-12-21)" comes before the later candidate section |
 | `kit-ref-9` | `556bb08` (merged in `9144947`, 2026-12-30) adopted `kit-ref-9`. Neither `docs/validation.md` nor `CHANGELOG.md` records it, nor `kit-ref-7` (`e2e329d`) and `kit-ref-8` (`fe5d26c`) |
@@ -74,7 +74,8 @@ Every line stays under 120 characters, and the code is untouched, so `ruff check
 - **Linux build options:** after the `--recipe-dir` sentence, one sentence says that `--no-register-hint` leaves out the recipe path and the registration command, and that `build.ps1` and the macOS build pass it inside the machine.
 - **Lock** ("What pins the image" and "Regenerating the lock"): `tools/lock.sh` resolves the versions for CPython 3.12 on `x86_64-manylinux_2_39`. With `--generate-hashes`, uv records the hash of every published file of each resolved version, so the lock also covers the `aarch64` and pure-Python wheels that the `aarch64` build installs. The `Containerfile` installs with `pip install --require-hashes --only-binary=:all: --no-deps` (line 59). A distribution whose resolved version has no `aarch64` wheel would therefore make the `aarch64` build fail at install, and could never fall back to an unhashed file or a source build.
 - **Maintainers section:**
-  - The tests of `build.sh` and `build.ps1` read `DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`.
+  - The Python host tests of `build.sh` and `tools/machine_lease.py` (`tests/host/test_build_sh.py` and `tests/host/test_machine_lease.py`) read `DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`.
+  - The `build.ps1` tests (`tests/windows/build_ps1_tests.ps1`) read `DOCGEN_TEST_TMPDIR` only, as design D5 leaves them.
   - `HULL_REFERENCE_CHECKOUT`, set for `make test` or for `tests/host`, names a `hull` checkout whose `validate_recipe` checks the generated recipe, and whose macOS machine code the lease tests compare with.
   - `tests/test_readme.py` uses pytest and runs with `make test` in the image. It is therefore not in `release.json`'s `unit` list, which CI runs with `unittest` on the host.
 - **Releases lead:** "tests, planning files, CI configuration and the maintainer files `Makefile` and `ruff.toml` stay in the repository".
@@ -92,6 +93,7 @@ Alternative, rejected: keep them for `make image`. That target only runs `./buil
 - **`tests/host/test_build_sh.py`:** `mkdtemp` uses `DOCGEN_TEST_TMPDIR`, else `HULL_TEST_TMPDIR`, else the default.
 - **`tests/host/test_machine_lease.py`:** the candidate list starts with the same two variables, in that order.
 - **Docstrings and skip messages:** they name both variables.
+- **`tests/windows/build_ps1_tests.ps1`:** unchanged. It keeps reading only `DOCGEN_TEST_TMPDIR` (line 23), so the README names that variable alone for it.
 
 ### D6. Records and changelog
 

@@ -563,13 +563,17 @@ the native WSL2 Linux filesystem rather than `/mnt/c`):
 | `make lint` | Lint the shell scripts and the Python code |
 | `make lock` | Regenerate `image/requirements.lock` from `image/requirements.in` (needs network) |
 
-The tests of `build.sh` and `build.ps1` run a fake `podman` from a temporary
-directory. Where that directory is mounted `noexec`, as in a sandbox session,
-point `DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`, to a directory that
-allows execution. `HULL_REFERENCE_CHECKOUT`, set for `make test` or for
-`tests/host`, names a `hull` checkout: its `validate_recipe` checks the
-generated recipe, its wrapper's location check runs on the printed command, and
-the lease tests compare the helper with its macOS machine code.
+The tests of `build.sh`, `tools/machine_lease.py` and `build.ps1` run a fake
+`podman` from a temporary directory. Where that directory is mounted `noexec`,
+as in a sandbox session, point a variable to a directory that allows execution:
+the Python host tests of `build.sh` and `tools/machine_lease.py`
+(`tests/host/test_build_sh.py` and `tests/host/test_machine_lease.py`) read
+`DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`; the `build.ps1` tests
+(`tests/windows/build_ps1_tests.ps1`) read `DOCGEN_TEST_TMPDIR` only.
+`HULL_REFERENCE_CHECKOUT`, set for `make test` or for `tests/host`, names a
+`hull` checkout: its `validate_recipe` checks the generated recipe, its
+wrapper's location check runs on the printed command, and the lease tests
+compare the helper with its macOS machine code.
 `tests/test_readme.py` uses pytest, so it runs with `make test` in the image. It
 is therefore not in the `unit` list of `release.json`, which CI runs with
 `unittest` on the host.
