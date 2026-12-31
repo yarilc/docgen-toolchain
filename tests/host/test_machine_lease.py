@@ -1,9 +1,9 @@
 """tools/machine_lease.py, the macOS machine lease of build.sh (operator-kit spec: machine lease).
 
 Run with `make test-host`. The helper runs with a stateful fake podman on PATH and a private HOME, and takes
-real flock locks. Set DOCGEN_TEST_TMPDIR to a private directory that allows execution when the default
-temporary directory is noexec or shared. With HULL_REFERENCE_CHECKOUT naming a hull checkout, the
-cross-check runs the helper against the wrappers' own launcher/macos/machine.py.
+real flock locks. Set DOCGEN_TEST_TMPDIR, or else HULL_TEST_TMPDIR, to a private directory that allows
+execution when the default temporary directory is noexec or shared. With HULL_REFERENCE_CHECKOUT naming a
+hull checkout, the cross-check runs the helper against the wrappers' own launcher/macos/machine.py.
 """
 
 import atexit
@@ -99,7 +99,7 @@ lease = load_module("machine_lease", HELPER)
 
 def trusted_temp_root():
     """A private writable directory whose ancestors the helper accepts, or None."""
-    candidates = [Path(os.environ["DOCGEN_TEST_TMPDIR"])] if os.environ.get("DOCGEN_TEST_TMPDIR") else []
+    candidates = [Path(os.environ[name]) for name in ("DOCGEN_TEST_TMPDIR", "HULL_TEST_TMPDIR") if os.environ.get(name)]
     candidates += [Path.home() / ".cache", Path(tempfile.gettempdir())]
     for candidate in candidates:
         try:
@@ -116,7 +116,7 @@ class LeaseCase(unittest.TestCase):
     def setUp(self):
         root = trusted_temp_root()
         if root is None:
-            self.skipTest("no private temporary directory; set DOCGEN_TEST_TMPDIR")
+            self.skipTest("no private temporary directory; set DOCGEN_TEST_TMPDIR or HULL_TEST_TMPDIR")
         self.work = Path(tempfile.mkdtemp(prefix="docgen-lease-", dir=str(root)))
         self.addCleanup(shutil.rmtree, self.work, True)
         self.home = self.work / "home"

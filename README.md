@@ -72,7 +72,7 @@ running until the next wrapper session or build ends.
 
 ### Releases
 
-Install the kit from its [GitHub Releases](https://github.com/yarilc/docgen-toolchain/releases), not from a clone: `main` can hold changes that no release has smoke-tested yet. Each release publishes the kit in two formats, `docgen-toolchain-vX.Y.Z.tar.gz` and `docgen-toolchain-vX.Y.Z.zip`, with `SHA256SUMS` and a build provenance attestation for each archive. The archive holds everything the operator steps below use; tests, planning files and CI configuration stay in the repository.
+Install the kit from its [GitHub Releases](https://github.com/yarilc/docgen-toolchain/releases), not from a clone: `main` can hold changes that no release has smoke-tested yet. Each release publishes the kit in two formats, `docgen-toolchain-vX.Y.Z.tar.gz` and `docgen-toolchain-vX.Y.Z.zip`, with `SHA256SUMS` and a build provenance attestation for each archive. The archive holds everything the operator steps below use; tests, planning files, CI configuration and the maintainer files `Makefile` and `ruff.toml` stay in the repository.
 
 The steps below install version `1.1.0`, the version of this README. Before you run the archive's files, verify both:
 - **Checksum:** detects a damaged or incomplete download.
@@ -84,10 +84,11 @@ Each archive extracts into its own versioned directory, such as `docgen-toolchai
 
 Use this workflow on a native Linux host (`x86_64` or `aarch64`) or inside a
 standalone WSL2 Linux distribution (for example Ubuntu in WSL2) that runs its
-own rootless Podman engine and Linux sandbox wrapper. On Apple Silicon macOS
-with Podman Desktop, follow [macOS (Apple Silicon Podman Machine)](#macos-apple-silicon-podman-machine).
-If you run the sandbox from Windows PowerShell with Podman Desktop's WSL-backed
-Podman machine instead, follow [Windows](#windows).
+own rootless Podman engine and Linux sandbox wrapper. On Apple Silicon macOS,
+where the sandbox runs in the `hull` Podman Machine of Homebrew `podman`, follow
+[macOS (Apple Silicon Podman Machine)](#macos-apple-silicon-podman-machine).
+If you run the sandbox from Windows PowerShell, with `podman.exe` and its
+WSL-backed `hull` Podman machine, follow [Windows](#windows).
 
 Prerequisites:
 - rootless Podman, the engine the sandbox uses: run the build as your own
@@ -149,6 +150,9 @@ directory it runs from (or inside that directory's parent, when setup saved the
 worktree scope), and the recipe directory is inside your home directory. The
 printed command enters the kit directory instead.
 
+`--no-register-hint` leaves the recipe path and the registration command out of
+the final message. `build.ps1` and the macOS build pass it inside the machine.
+
 Any wrapper works: `hull-core`, `hull-amber`, `hull-cobalt`,
 `hull-jade`, `hull-opal`, `hull-quartz` or `hull-slate`. They share
 the library. `add` copies the image into the library's image store, runs
@@ -181,10 +185,10 @@ hull-core --hull-toolchain remove docgen   # remove it and its image
 
 ### Windows
 
-Use this workflow from Windows PowerShell when the sandbox runs in Podman
-Desktop's WSL-backed Podman machine. If you run rootless Podman and a Linux
-sandbox wrapper natively inside a standalone WSL2 Linux distribution instead,
-follow [Linux and WSL](#linux-and-wsl).
+Use this workflow from Windows PowerShell when the sandbox runs in the
+WSL-backed `hull` Podman machine of `podman.exe`. If you run rootless Podman
+and a Linux sandbox wrapper natively inside a standalone WSL2 Linux
+distribution instead, follow [Linux and WSL](#linux-and-wsl).
 
 Prerequisites:
 - the dedicated rootless `hull` Podman machine (WSL provider) that a hull
@@ -278,7 +282,7 @@ Silicon (`arm64` / `aarch64`) with a managed sandbox command.
 
 Prerequisites:
 - the dedicated rootless `hull` Podman Machine that a hull wrapper's
-  `--hull-install` / `--hull-setup` creates; `hull` may be stopped, but
+  `--hull-setup` creates; `hull` may be stopped, but
   `podman-machine-default` and any other machine must be stopped;
 - Python 3 on macOS (also required by the sandbox wrapper);
 - keep the kit and `--recipe-dir` under a host path shared with the
@@ -287,8 +291,8 @@ Prerequisites:
   explicitly shared `--volume`), outside every sandbox workspace;
 - network access to `snapshot.ubuntu.com`, `pypi.org`, `files.pythonhosted.org`,
   and Docker Hub from the Podman Machine during the build (behind a
-  TLS-intercepting proxy, import your CA into the Podman Machine and enable
-  host CA trust in `--hull-setup`, or pass `--ca-bundle` on a shared path).
+  TLS-intercepting proxy, enable host CA trust in `--hull-setup`, which
+  imports the macOS CAs into `hull`, or pass `--ca-bundle` on a shared path).
 
 #### Install from a release
 
@@ -324,7 +328,7 @@ command with any configured sandbox wrapper (`hull-core`,
 `hull-amber`, `hull-jade`, etc.), never from `~`.
 
 **After the Podman Machine is recreated**, the sandbox's toolchain library and
-the machine's images are gone. Rerun `--hull-install` / `--hull-setup`,
+the machine's images are gone. Rerun `--hull-setup`,
 then rerun `./build.sh` and the printed `--hull-toolchain add` command.
 
 ## Release risks and smoke tests
@@ -559,10 +563,22 @@ the native WSL2 Linux filesystem rather than `/mnt/c`):
 | `make lint` | Lint the shell scripts and the Python code |
 | `make lock` | Regenerate `image/requirements.lock` from `image/requirements.in` (needs network) |
 
-The tests of `build.sh` and `build.ps1` run a fake `podman` from a temporary
-directory. Where that directory is mounted `noexec`, as in a sandbox session,
-point `DOCGEN_TEST_TMPDIR` to a directory that allows execution. Check
-`build.ps1` with PSScriptAnalyzer at warning level, for example in the
+The tests of `build.sh`, `tools/machine_lease.py` and `build.ps1` run a fake
+`podman` from a temporary directory. Where that directory is mounted `noexec`,
+as in a sandbox session, point a variable to a directory that allows execution:
+the Python host tests of `build.sh` and `tools/machine_lease.py`
+(`tests/host/test_build_sh.py` and `tests/host/test_machine_lease.py`) read
+`DOCGEN_TEST_TMPDIR`, or else `HULL_TEST_TMPDIR`; the `build.ps1` tests
+(`tests/windows/build_ps1_tests.ps1`) read `DOCGEN_TEST_TMPDIR` only.
+`HULL_REFERENCE_CHECKOUT`, set for `make test` or for `tests/host`, names a
+`hull` checkout: its `validate_recipe` checks the generated recipe, its
+wrapper's location check runs on the printed command, and the lease tests
+compare the helper with its macOS machine code.
+`tests/test_readme.py` uses pytest, so it runs with `make test` in the image. It
+is therefore not in the `unit` list of `release.json`, which CI runs with
+`unittest` on the host.
+
+Check `build.ps1` with PSScriptAnalyzer at warning level, for example in the
 PowerShell image of `hull`'s `tools/powershell.sh`. Run the
 `build.ps1` tests in that image as your own user
 (`--user "$(id -u):$(id -g)"`): `build.sh` refuses root.
@@ -576,7 +592,7 @@ inputs are pinned:
 | --- | --- | --- |
 | Ubuntu 24.04 base image | `Containerfile`, `ARG BASE_DIGEST` | multi-arch OCI index digest (`linux/amd64`, `linux/arm64/v8`) |
 | Ubuntu packages | `Containerfile`, `ARG SNAPSHOT`; the list in `image/apt-packages.txt` | a `snapshot.ubuntu.com` timestamp (`binary-amd64` and `binary-arm64`) |
-| Python distributions | `image/requirements.lock`, generated from `image/requirements.in` | version and SHA-256 of every wheel (`x86_64`, `aarch64`, and pure-Python) |
+| Python distributions | `image/requirements.lock`, generated from `image/requirements.in` | version and SHA-256 of every wheel (`x86_64`, `aarch64`, and pure-Python); see [Regenerating the lock](#regenerating-the-lock) |
 
 The build reads the packages only from the snapshot, and installs only the
 wheels in the lock, each checked against its hash. `/opt/docgen/manifest.json`
@@ -592,9 +608,17 @@ tools/lock.sh --upgrade      # move every distribution to its newest version
 tools/lock.sh --ca-bundle /path/to/corporate-ca.pem   # behind a TLS-intercepting proxy
 ```
 
-`tools/lock.sh` runs `uv` from a digest-pinned image and resolves wheels for
-CPython 3.12 on x86_64 Linux with glibc 2.39 (Ubuntu 24.04). A rerun without
+`tools/lock.sh` runs `uv` from a digest-pinned image and resolves the versions
+for CPython 3.12 on x86_64 Linux with glibc 2.39 (Ubuntu 24.04). A rerun without
 changes rewrites the same file.
+
+With `--generate-hashes`, `uv` records the hash of every published file of each
+resolved version, so the lock also covers the `aarch64` and pure-Python wheels
+that the `aarch64` build installs. The `Containerfile` installs with
+`pip install --require-hashes --only-binary=:all: --no-deps`. A distribution
+whose resolved version has no `aarch64` wheel therefore makes the `aarch64`
+build fail at the install step: it can never fall back to an unhashed file or
+to a source build.
 
 ### Moving to a newer base image or package snapshot
 

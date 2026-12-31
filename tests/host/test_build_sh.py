@@ -1,8 +1,8 @@
 """build.sh with a fake podman (operator-kit spec: Linux build).
 
 Run with `make test-host`; these tests need no container engine. The fake podman
-is an executable in a temporary directory: set DOCGEN_TEST_TMPDIR to a directory
-that allows execution when the default temporary directory is mounted noexec.
+is an executable in a temporary directory: set DOCGEN_TEST_TMPDIR, or else HULL_TEST_TMPDIR, to a
+directory that allows execution when the default temporary directory is mounted noexec.
 """
 
 import atexit
@@ -19,6 +19,14 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parents[2]
 _ASSEMBLED_REFERENCES = {}
+
+
+def configured_tmpdir():
+    """DOCGEN_TEST_TMPDIR, else HULL_TEST_TMPDIR, else None for the default temporary directory."""
+    for name in ("DOCGEN_TEST_TMPDIR", "HULL_TEST_TMPDIR"):
+        if os.environ.get(name):
+            return os.environ[name]
+    return None
 
 
 def _resolve_reference_tree(checkout):
@@ -190,7 +198,7 @@ def modes_supported(directory):
 
 class BuildScript(unittest.TestCase):
     def setUp(self):
-        self.directory = Path(tempfile.mkdtemp(prefix="docgen-build-sh-", dir=os.environ.get("DOCGEN_TEST_TMPDIR")))
+        self.directory = Path(tempfile.mkdtemp(prefix="docgen-build-sh-", dir=configured_tmpdir()))
         self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
         bin_dir = self.directory / "bin"
         bin_dir.mkdir()
@@ -319,7 +327,10 @@ class BuildScript(unittest.TestCase):
         try:
             subprocess.run(check, check=True, capture_output=True)
         except subprocess.CalledProcessError:
-            self.skipTest("the machine lease refuses this temporary directory; set DOCGEN_TEST_TMPDIR to a private one")
+            self.skipTest(
+                "the machine lease refuses this temporary directory; "
+                "set DOCGEN_TEST_TMPDIR or HULL_TEST_TMPDIR to a private one"
+            )
         mac_bin = self.directory / "mac-bin"
         mac_bin.mkdir()
         fake_uname = mac_bin / "uname"

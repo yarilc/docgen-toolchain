@@ -171,9 +171,9 @@ print(shlex.join(args))
 PY
 )
     printf 'Running build.sh in the Podman Machine %s...\n' "$machine"
-    # Join the hull wrappers' machine lease (hull-core docs/macos.md, "Machine
-    # lease for host tools"): the helper refuses another running machine and a
-    # missing or rootful one, starts a stopped machine, and on exit stops it
+    # Join the hull wrappers' machine lease (hull docs/templates/macos.md.tmpl,
+    # "Machine lease for host tools"): the helper refuses another running machine
+    # and a missing or rootful one, starts a stopped machine, and on exit stops it
     # when no wrapper session or other tool still holds it.
     if ! env -u CONTAINER_HOST -u CONTAINER_CONNECTION -u DOCKER_HOST \
         python3 -I "$kit/tools/machine_lease.py" --machine "$machine" -- \
